@@ -143,7 +143,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
-func TestSymlinkAndPermissions(t *testing.T) {
+func TestReadOnlyConfig(t *testing.T) {
 	c := fixture(t, "codex")
 	write(t, c.path(), []byte("# original"))
 	if err := os.Chmod(c.path(), 0400); err != nil {
@@ -153,6 +153,11 @@ func TestSymlinkAndPermissions(t *testing.T) {
 		t.Fatal("overwrote read-only config")
 	}
 	_ = os.Chmod(c.path(), 0600)
+}
+
+func TestSymlink(t *testing.T) {
+	c := fixture(t, "codex")
+	write(t, c.path(), []byte("# original"))
 	target := filepath.Join(c.Home, "target")
 	if err := os.Rename(c.path(), target); err != nil {
 		t.Fatal(err)

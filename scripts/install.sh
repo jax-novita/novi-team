@@ -30,9 +30,9 @@ else
 fi
 expected=$(awk -v name="$asset" 'NF==2 && ($2==name || $2=="*"name) {print $1}' "$stage/SHA256SUMS")
 if command -v sha256sum >/dev/null 2>&1; then
-  actual=$(sha256sum "$stage/$asset" | awk '{print $1}')
+  actual=$(sha256sum < "$stage/$asset" | awk '{print $1}')
 else
-  actual=$(shasum -a 256 "$stage/$asset" | awk '{print $1}')
+  actual=$(shasum -a 256 < "$stage/$asset" | awk '{print $1}')
 fi
 if [ "${#actual}" != 64 ] || [ "$actual" != "$expected" ]; then echo 'nvi SHA-256 mismatch' >&2; exit 1; fi
 chmod 755 "$stage/$asset"
