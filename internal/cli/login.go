@@ -42,7 +42,8 @@ func (a *app) loginCmd() *cobra.Command {
 	var port int
 	var manual, pkce bool
 	var timeout time.Duration
-	cmd := simple("login", "Sign in via Google OAuth, Console session or member key", func(ctx context.Context) error {
+	var cmd *cobra.Command
+	cmd = simple("login", "Sign in via Google OAuth, Console session or member key", func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		if a.session != "" && a.key != "" {
@@ -54,6 +55,8 @@ func (a *app) loginCmd() *cobra.Command {
 				method = "key"
 			case a.session != "" || id == "" && os.Getenv("NVI_SESSION_TOKEN") != "":
 				method = "token"
+			case id == "" && os.Getenv("NVI_API_KEY") != "":
+				method = "key"
 			default:
 				method = "oauth"
 			}
@@ -64,14 +67,24 @@ func (a *app) loginCmd() *cobra.Command {
 		var strategy auth.Strategy
 		var err error
 		switch method {
-		case "oauth":
-			strategy = auth.OAuth2Strategy{ClientID: id, Port: port, PKCE: pkce, Open: func(target string) error {
+		case "browser", "oauth":
+			open := func(target string) error {
 				if !manual && openBrowser(target) == nil {
+					fmt.Fprintln(a.stderr, "In the browser, select your company team and click Authorize.")
 					return nil
 				}
-				fmt.Fprintln(a.stderr, "Open in a browser and select your company team:", target)
+				fmt.Fprintln(a.stderr, "Open in a browser, select the company team and click Authorize:", target)
 				return nil
-			}}
+			}
+			if id == "" {
+				strategy = auth.BrowserOAuthStrategy{ClientID: os.Getenv("NVI_BROWSER_CLIENT_ID"), Port: port, Open: open}
+			} else {
+				// Existing PKCE clients may have a fixed registered callback.
+				if !cmd.Flags().Changed("port") {
+					port = 47891
+				}
+				strategy = auth.OAuth2Strategy{ClientID: id, Port: port, PKCE: pkce, Open: open}
+			}
 		case "key":
 			a.key, err = input(a.key, "NVI_API_KEY")
 			strategy = auth.DirectKeyStrategy{Key: a.key}
@@ -79,7 +92,7 @@ func (a *app) loginCmd() *cobra.Command {
 			a.session, err = input(a.session, "NVI_SESSION_TOKEN")
 			strategy = auth.SessionKeyStrategy{Session: a.session}
 		default:
-			return errors.New("method must be oauth, token or key")
+			return errors.New("method must be browser, oauth, token or key")
 		}
 		if err != nil {
 			return err
@@ -94,14 +107,14 @@ func (a *app) loginCmd() *cobra.Command {
 		return a.who()
 	})
 	f := cmd.Flags()
-	f.StringVar(&method, "method", "", "oauth, token or key")
+	f.StringVar(&method, "method", "", "browser, oauth, token or key")
 	f.StringVar(&a.session, "token", "", "Console session; use - for stdin (creates a member key)")
 	f.StringVar(&a.key, "api-key", "", "existing API key; use - for stdin")
 	f.StringVar(&id, "client-id", os.Getenv("NVI_CLIENT_ID"), "registered OAuth client ID")
-	f.IntVar(&port, "port", 47891, "registered loopback callback port")
+	f.IntVar(&port, "port", 0, "loopback port (random for browser login; 47891 with a registered client)")
 	f.BoolVar(&manual, "no-browser", false, "print the authorization URL instead of opening it")
 	f.BoolVar(&pkce, "pkce", true, "S256 PKCE; disabling requires an explicitly provisioned legacy client")
-	f.DurationVar(&timeout, "timeout", 120*time.Second, "authorization timeout")
+	f.DurationVar(&timeout, "timeout", 180*time.Second, "authorization timeout")
 	return cmd
 }
 

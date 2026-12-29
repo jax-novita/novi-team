@@ -8,7 +8,7 @@ import (
 	"github.com/jax-novita/nvi/internal/cli"
 )
 
-var version = "0.2.0-dev"
+var version = "0.2.1-dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

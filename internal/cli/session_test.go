@@ -22,10 +22,11 @@ func TestMain(tests *testing.M) {
 		}
 		if os.Args[2] == "add" || os.Args[2] == "key" {
 			input, _ := io.ReadAll(os.Stdin)
-			if strings.TrimSpace(string(input)) != m.Key {
+			token := strings.TrimSpace(string(input))
+			if token != m.Key && token != m.Access {
 				os.Exit(11)
 			}
-			fmt.Fprint(os.Stderr, m.Key)
+			fmt.Fprint(os.Stderr, token)
 		}
 		f, err := os.OpenFile(events, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if err != nil {

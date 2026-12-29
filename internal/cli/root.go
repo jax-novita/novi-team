@@ -79,6 +79,9 @@ func Execute(ctx context.Context, args []string, out, stderr io.Writer, version 
 	switch {
 	case errors.As(err, &result):
 		code = result.code
+	case errors.Is(err, auth.ErrBrowserLogin) || b.Status(err) == 401 && a.cred.Method == auth.BrowserMethod:
+		code = 2
+		msg = auth.ErrBrowserLogin.Error()
 	case errors.Is(err, auth.ErrLogin) || errors.Is(err, b.ErrInvalidGrant) || errors.Is(err, b.ErrIdentity) || b.Status(err) == 401:
 		code = 2
 	case b.Status(err) != 0 || strings.HasPrefix(msg, "network:"):
@@ -201,7 +204,7 @@ func (a *app) who() error {
 }
 
 func (a *app) refresh(ctx context.Context) error {
-	if a.cred.Method != "oauth" {
+	if a.cred.Method != "oauth" && a.cred.Method != auth.BrowserMethod {
 		a.print("Member API keys do not need refresh.\n")
 		return nil
 	}

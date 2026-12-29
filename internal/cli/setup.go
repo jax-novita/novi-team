@@ -106,7 +106,7 @@ func (a *app) setupModel(ctx context.Context, model string, targets []string, au
 	if automatic {
 		// One shared probe before modifying any client. A skipped doctor probe
 		// (e.g. unsupported token limit) is not proof of connectivity.
-		check := a.api.Probe(ctx, a.cred.Access, model)
+		check := a.probe(ctx, model)
 		if check.Status != "pass" {
 			code := 1
 			if check.HTTP == 401 {

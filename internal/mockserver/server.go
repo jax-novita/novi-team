@@ -49,6 +49,7 @@ type Server struct {
 	probes                                             map[string]Fault
 	counts                                             map[string]int
 	access, refresh, challenge, redirect, client, code string
+	sandboxState                                       string
 	serial                                             int
 	budget                                             b.Budget
 	revoked, deny, console                             bool
@@ -132,7 +133,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.challenge = q.Get("code_challenge")
 		s.redirect = q.Get("redirect_uri")
 		u, err := url.Parse(s.redirect)
-		if err != nil || u.Hostname() != "127.0.0.1" || u.Path != "/callback" {
+		if s.redirect == s.URL+"/oauth/sandbox/token" {
+			if s.client == "" || q.Get("response_type") != "code" || q.Get("scope") != "openid profile api sandbox" || s.challenge != "" {
+				w.WriteHeader(400)
+				return
+			}
+			s.sandboxState = q.Get("state")
+		} else if err != nil || u.Hostname() != "127.0.0.1" || u.Path != "/callback" {
 			w.WriteHeader(400)
 			return
 		}
@@ -144,6 +151,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		u.RawQuery = resp.Encode()
 		http.Redirect(w, r, u.String(), 302)
+		return
+	case "/oauth/sandbox/token":
+		s.sandboxToken(w, r)
 		return
 	case "/oauth/token":
 		s.token(w, r)
@@ -250,6 +260,36 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, token string) {
 		return
 	}
 	reply(w, map[string]any{})
+}
+
+// Simulate the Console exchanging the one-time code, replacing the query
+// while preserving the CLI's loopback path. Never redirect off this host.
+func (s *Server) sandboxToken(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	state := q.Get("state")
+	raw, region, _ := strings.Cut(state, "?")
+	callback, err := url.Parse(raw)
+	if r.Method != http.MethodGet || len(q["state"]) != 1 || state != s.sandboxState || region != "us-phx-01" ||
+		err != nil || callback.Scheme != "http" || callback.User != nil || callback.Fragment != "" || callback.Port() == "" ||
+		(callback.Hostname() != "127.0.0.1" && callback.Hostname() != "localhost") {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	response := url.Values{}
+	if s.deny && q.Get("error") == "access_denied" {
+		response.Set("error", "access_denied")
+	} else if !s.deny && !q.Has("error") && len(q["code"]) == 1 && s.code != "" && q.Get("code") == s.code {
+		response.Set("accessToken", s.access)
+		response.Set("email", "member@example.invalid")
+		response.Set("defaultTeamId", Team)
+	} else {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	s.code, s.sandboxState = "", ""
+	callback.RawQuery = response.Encode()
+	w.Header().Set("Location", callback.String())
+	w.WriteHeader(http.StatusFound)
 }
 
 func (s *Server) token(w http.ResponseWriter, r *http.Request) {

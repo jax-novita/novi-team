@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
 	"github.com/jax-novita/nvi/internal/redact"
 )
 
@@ -63,16 +64,18 @@ func (a *app) handoffCmd() *cobra.Command {
 		}
 		h.InstallSH = fmt.Sprintf(`curl -fsSL '%[1]s/install.sh' | NVI_RELEASE_URL='%[1]s' sh && export PATH="$HOME/.local/bin:$PATH"`, base)
 		h.InstallPS = fmt.Sprintf(`$env:NVI_RELEASE_URL='%[1]s'; irm '%[1]s/install.ps1' | iex; $env:Path="$HOME\.local\bin;$env:Path"`, base)
-		h.Login = "nvi login --team " + h.Team + " --gateway " + h.Gateway
-		h.Note = "Accept your team invitation first. Use your own authorized session or browser login."
+		h.Login = "nvi login --team " + h.Team
+		if h.Gateway != v1.Default {
+			h.Login += " --gateway " + h.Gateway
+		}
 		if h.ClientID != "" {
 			h.Login += " --client-id " + h.ClientID
-			h.Note = "Accept your invitation, then use your own Google account and select the company team."
 		}
+		h.Note = "Open your administrator's invitation, sign in with your company Google account and click Join Team. First sign-in: accept the terms; no need to create a team. Run these three commands in the same terminal. In step 2, select the company team in the browser and click Authorize. No API key or session cookie to copy."
 		if a.json {
 			return a.show(h)
 		}
-		a.print("%s Run these three commands in the same terminal.\n", h.Note)
+		a.print("%s\n", h.Note)
 		a.print("1. Install (choose one):\nmacOS/Linux:\n%s\nWindows PowerShell:\n%s\n", h.InstallSH, h.InstallPS)
 		a.print("2. Sign in:\n%s\n3. Connect installed clients (one small billable check):\n%s\n", h.Login, h.Setup)
 		return nil

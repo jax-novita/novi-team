@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-version=${1:-0.2.0-dev}
+version=${1:-0.2.1-dev}
 case "$version" in *[!A-Za-z0-9.+-]*) echo 'Invalid version' >&2; exit 1;; esac
 mkdir -p dist
 sums=$(mktemp dist/.checksums.XXXXXX)

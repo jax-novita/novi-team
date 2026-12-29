@@ -118,6 +118,11 @@ func (s Store) Login(ctx context.Context, strategy Strategy, team string) (Crede
 	who, err := s.Backend.Who(ctx, c.Access)
 	if err == nil {
 		err = Validate(who, c.Identity)
+		if c.Method == BrowserMethod && team != "" && who.Team != team {
+			return Credentials{}, fmt.Errorf("%w: 你在浏览器授权页选错了团队，请重新运行 nvi login --team %s 并在下拉框选择正确的企业团队", b.ErrIdentity, team)
+		}
+	} else if c.Method == BrowserMethod && b.Status(err) == 401 {
+		return Credentials{}, ErrBrowserLogin
 	}
 	if err != nil {
 		if c.Method == "token" {
@@ -153,6 +158,9 @@ func (s Store) Refresh(ctx context.Context, old Credentials) (Credentials, error
 	}
 	if err = Validate(c.Identity, old.Identity); err != nil {
 		return Credentials{}, err
+	}
+	if c.Method == BrowserMethod {
+		return Credentials{}, ErrBrowserLogin
 	}
 	if c.Method != "oauth" || c.Refresh != old.Refresh {
 		return c, nil

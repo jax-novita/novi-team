@@ -104,3 +104,40 @@ func TestScenarios(t *testing.T) {
 		t.Fatal("request recording")
 	}
 }
+
+func TestSandboxRedirect(t *testing.T) {
+	s := New()
+	defer s.Close()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(target string, want int) string {
+		t.Helper()
+		resp, err := client.Get(target)
+		if err != nil {
+			t.Fatal("local mock request failed")
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want || (want == 400 && resp.Header.Get("Location") != "") {
+			t.Fatalf("unexpected response: %d", resp.StatusCode)
+		}
+		return resp.Header.Get("Location")
+	}
+	authorize := func(state string) string {
+		q := url.Values{"client_id": {"mock"}, "redirect_uri": {s.URL + "/oauth/sandbox/token"}, "response_type": {"code"}, "scope": {"openid profile api sandbox"}, "state": {state}}
+		return get(s.URL+"/oauth/authorize?"+q.Encode(), 302)
+	}
+	for _, bad := range []string{"http://external.invalid:80", "http://user@localhost:80", "http://127.0.0.1.evil.invalid:80", "file:///test", "http://127.0.0.1:80/#fragment"} {
+		get(authorize(bad+"?us-phx-01"), 400)
+	}
+	target := authorize("http://127.0.0.1:4321/cb/once?us-phx-01")
+	get(target+"&code=invalid", 400)
+	callback, err := url.Parse(get(target, 302))
+	if err != nil || callback.Path != "/cb/once" || callback.Query().Get("accessToken") != Access || callback.Query().Has("refresh_token") {
+		t.Fatal("incorrect sandbox redirect")
+	}
+	get(target, 400)
+	s.Deny(true)
+	callback, err = url.Parse(get(authorize("http://localhost:4321/cb/again?us-phx-01"), 302))
+	if err != nil || callback.Query().Get("error") != "access_denied" || callback.Query().Has("accessToken") {
+		t.Fatal("consent denial lost")
+	}
+}

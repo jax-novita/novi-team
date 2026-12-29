@@ -119,6 +119,8 @@ func (c *Client) get(ctx context.Context, path, access string, out any) error {
 
 func (c *Client) AuthorizeURL() string { return c.site + "/oauth/authorize" }
 
+func (c *Client) BrowserRedirectURL() string { return c.console + "/oauth/sandbox/token" }
+
 func (c *Client) token(ctx context.Context, clientID, secret string, form url.Values) (b.Token, error) {
 	form.Set("client_id", clientID)
 	if secret != "" {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jax-novita/nvi/internal/auth"
 	b "github.com/jax-novita/nvi/internal/backend"
 	"github.com/jax-novita/nvi/internal/redact"
 	"github.com/jax-novita/nvi/internal/setup"
@@ -56,6 +57,14 @@ func choose(items []b.Model, all bool) []string {
 	return selected
 }
 
+func (a *app) probe(ctx context.Context, model string) b.Result {
+	result := a.api.Probe(ctx, a.cred.Access, model)
+	if result.HTTP == 401 && a.cred.Method == auth.BrowserMethod {
+		result.Hint = auth.ErrBrowserLogin.Error()
+	}
+	return result
+}
+
 func (a *app) doctorCmd() *cobra.Command {
 	var all bool
 	var model string
@@ -98,7 +107,7 @@ func (a *app) doctorCmd() *cobra.Command {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			r := a.api.Probe(ctx, a.cred.Access, id)
+			r := a.probe(ctx, id)
 			if r.HTTP == 401 && !retried && a.cred.Method == "oauth" {
 				retried = true
 				next, err := a.store.Refresh(ctx, a.cred)

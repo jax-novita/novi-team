@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	m "github.com/jax-novita/nvi/internal/mockserver"
 )
@@ -76,7 +79,7 @@ func TestBinaryOnboarding(t *testing.T) {
 	if h.Login != "nvi login --team "+m.Team+" --gateway "+s.URL || h.Setup != "nvi setup" {
 		t.Fatal("unexpected handoff commands")
 	}
-	// A different profile signs in with its own session, not the admin's key.
+	// A different profile authorizes in the browser without a pasted secret.
 	home := t.TempDir()
 	dest := filepath.Join(home, ".local", "bin")
 	t.Setenv("HOME", home)
@@ -85,7 +88,8 @@ func TestBinaryOnboarding(t *testing.T) {
 	t.Setenv("NVI_GATEWAY", "")
 	t.Setenv("NVI_TEAM_ID", "")
 	t.Setenv("NVI_API_KEY", "")
-	t.Setenv("NVI_SESSION_TOKEN", m.Session)
+	t.Setenv("NVI_SESSION_TOKEN", "")
+	t.Setenv("NVI_CLIENT_SECRET", "")
 	t.Setenv("NVI_RELEASE_URL", "")
 	installed := filepath.Join(dest, "nvi")
 	if runtime.GOOS == "windows" {
@@ -106,7 +110,10 @@ func TestBinaryOnboarding(t *testing.T) {
 	} else {
 		run("sh", "-ec", h.InstallSH)
 	}
-	run(installed, strings.Fields(h.Login)[1:]...)
+	binaryBrowserLogin(t, installed, h.Login, s.URL)
+	run(installed, "whoami", "--json")
+	run(installed, "models")
+	run(installed, "quota")
 	originals := map[string]string{
 		".codex/config.toml":             "model = 'personal'\n",
 		".claude/settings.json":          `{"theme":"dark"}`,
@@ -129,8 +136,8 @@ func TestBinaryOnboarding(t *testing.T) {
 		}
 	}
 	run(installed, strings.Fields(h.Setup)[1:]...)
-	if s.Count(probePath) != 1 || s.Count("/v2/user/key") != 1 {
-		t.Fatal("expected exactly one member key and one model probe")
+	if s.Count(probePath) != 1 || s.Count("/v2/user/key") != 0 || s.Count("/oauth/sandbox/token") != 1 {
+		t.Fatal("expected browser login, no member key and one model probe")
 	}
 	for name := range originals {
 		data, err := os.ReadFile(filepath.Join(home, name))
@@ -140,7 +147,7 @@ func TestBinaryOnboarding(t *testing.T) {
 			}
 			continue
 		}
-		if err != nil || !bytes.Contains(data, []byte(m.Key)) || bytes.Contains(data, []byte(m.Admin)) {
+		if err != nil || !bytes.Contains(data, []byte(m.Access)) || bytes.Contains(data, []byte(m.Admin)) {
 			t.Fatal("unexpected client credentials")
 		}
 	}
@@ -150,6 +157,7 @@ func TestBinaryOnboarding(t *testing.T) {
 			t.Fatal("missing or unsafe journal")
 		}
 	}
+	run(installed, "doctor", "--debug", "--json")
 	run(installed, "logout")
 	run(installed, "setup", "--uninstall")
 	for name, original := range originals {
@@ -163,4 +171,38 @@ func TestBinaryOnboarding(t *testing.T) {
 		t.Fatal("unexpected Magpie event sequence")
 	}
 	t.Log("handoff -> install -> login -> setup: 6 clients, 1 probe, 0 canary hits; all originals restored offline")
+}
+
+// Follow the printed authorization link locally instead of launching a GUI on CI.
+func binaryBrowserLogin(t *testing.T, bin, login, gateway string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	args := append(strings.Fields(login)[1:], "--no-browser", "--debug", "--timeout", "10s")
+	cmd := exec.CommandContext(ctx, bin, args...)
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	scanner := bufio.NewScanner(stderr)
+	visited := false
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.Contains(line, "CANARY") || strings.Contains(line, "accessToken") {
+			t.Fatal("credential in login output")
+		}
+		if _, target, ok := strings.Cut(line, ": http://"); ok {
+			visitAuthorization(t, "http://"+target, gateway)
+			visited = true
+		}
+	}
+	if err := cmd.Wait(); err != nil || scanner.Err() != nil || !visited || !strings.Contains(stdout.String(), "method=browser_oauth") || strings.Contains(stdout.String(), "CANARY") || strings.Contains(stdout.String(), "accessToken") {
+		t.Fatal("browser login failed or leaked a credential")
+	}
+	t.Log("browser_oauth: loopback authorization, verified team, 0 CLI/HTML canary hits")
 }

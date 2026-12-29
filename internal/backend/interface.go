@@ -82,6 +82,7 @@ var ErrIdentity = errors.New("unexpected or missing team/member identity; select
 
 type AuthProvider interface {
 	AuthorizeURL() string
+	BrowserRedirectURL() string
 	Exchange(ctx context.Context, clientID, secret, code, redirect, verifier string) (Token, error)
 	Renew(ctx context.Context, clientID, secret, refresh string) (Token, error)
 	CreateKey(ctx context.Context, session, team string) (string, Identity, error)

@@ -1,16 +1,8 @@
 # nvi — Novita for your team
 
-## Administrator · start with your agent
+## Join your team in three commands
 
-Give your agent [AGENTS.md](AGENTS.md), your company Team ID, approved download URL, invitees and budgets. Authorize your own account once in the browser. The agent verifies your role, invites colleagues, applies budgets to active members and returns `nvi handoff` instructions. No shared API key.
-
-Use `nvi handoff --release-url https://downloads.example.org/nvi` with your **actual** public HTTPS directory containing both installers, five binaries and SHA256SUMS. Without the flag the command points to GitHub's latest public release. A private or unpublished release is not accessible anonymously.
-
-For invitations and removals use **your own administrator Console session**. With NVI_SESSION_TOKEN provisioned locally, run `nvi member add EMAIL --json`. Alternatively use `nvi member add EMAIL --session - --json` or `nvi member remove MEMBER_ID --session -` to read the session from stdin without displaying it. The session must match the saved team and member when logged in. Share the returned `invite_url` **only with the intended recipient**. Verify membership with `nvi member ls --json` after acceptance. If no session is provided and the key is rejected, use [Team settings](https://novita.ai/settings/team).
-
-## Colleague · three commands
-
-Accept the invitation first. Use your administrator's handoff in one terminal. It fills in your installation source, Team ID, gateway and public client ID. No agent is required. Example for a **published public release**:
+Open your invitation, sign in with your company Google account and click **Join Team**. First-time users accept the terms once. No need to create a team, copy an API key or find a session cookie. Use the Team ID and commands from your administrator's `nvi handoff` in one terminal.
 
 1. Install — choose one:
 
@@ -26,10 +18,22 @@ Accept the invitation first. Use your administrator's handoff in one terminal. I
    irm https://github.com/jax-novita/nvi/releases/latest/download/install.ps1 | iex; $env:Path="$HOME\.local\bin;$env:Path"
    ```
 
-2. Sign in: `nvi login --team TEAM_ID --client-id PUBLIC_CLIENT_ID`. Choose your company team in the browser. If OAuth is unavailable, your own authorized Console session must be provisioned locally (NVI_SESSION_TOKEN); then use `nvi login --team TEAM_ID` instead. It creates a member key automatically.
-3. Run `nvi setup` and restart the detected clients. One small billable probe checks gateway connectivity before writing. Discovery checks PATH, common local/npm/Homebrew directories, app bundles and existing profiles. No client yet? Follow the printed install instruction and rerun setup.
+2. Sign in: `nvi login --team TEAM_ID`. Choose your **company team** in the browser and click **Authorize**. A mismatch leaves your previous login untouched.
+3. Connect: `nvi setup`. Restart the configured clients. One small billable probe checks connectivity before writing. If none are detected, follow the install hint and run setup again.
 
-To configure just one client, use `nvi setup CLIENT`. Add `--model MODEL_ID` to select a catalog model.
+The authorization page currently says **Novita Sandbox CLI**. This uses Novita's existing server-side OAuth exchange; the app name will change with the new gateway. The browser sends a temporary credential to a one-time localhost address. When it expires, repeat login and setup. If the browser does not open, use `--no-browser` and open the printed URL on the same machine. Do not share that link.
+
+## Administrator · start with your agent
+
+Give your agent [AGENTS.md](AGENTS.md), the intended team, approved download URL, invitees and budgets. Run `nvi login`, authorize in your browser, then verify `nvi whoami` and `nvi member ls`. New accounts automatically have an Owner team. You can invite unregistered colleagues; set budgets **only after** they join and become Active.
+
+**Invitations and removals require a Console session**, not browser OAuth. Use [Team settings](https://novita.ai/settings/team) or let an authorized agent run `nvi member add EMAIL --json` or `nvi member remove MEMBER_ID` with your locally provisioned `NVI_SESSION_TOKEN` (or `--session -` for stdin). Share each `invite_url` only with its intended recipient. `nvi handoff` generates the three commands without credentials. Use `--release-url URL` for a public HTTPS directory with the installers, binaries and SHA256SUMS instead of GitHub's latest public release.
+
+For a different gateway, use `nvi login --gateway URL`. `NVI_BROWSER_CLIENT_ID` overrides the browser client. A registered `--client-id` or `NVI_CLIENT_ID` selects standard OAuth with PKCE. Existing `--method key` (`NVI_API_KEY`) and `--method token` (`NVI_SESSION_TOKEN`, creates a member key) still work. Unset credential and client ID variables for the default browser flow.
+
+## Six supported clients
+
+Setup checks PATH, common local/npm/Homebrew directories, app bundles and existing profiles. To configure just one client, use `nvi setup CLIENT`. Add `--model MODEL_ID` to select a catalog model.
 
 | CLIENT | What changes |
 |---|---|
@@ -49,7 +53,7 @@ Go 1.23+ and a race-compatible C compiler (e.g. LLVM-MinGW on Windows). All test
 ```sh
 go mod verify
 go vet ./...
-sh scripts/build.sh 0.2.0-dev
+sh scripts/build.sh 0.2.1-dev
 NVI_RELEASE_URL="file://$PWD/dist" NVI_INSTALL_DIR="$PWD/dist/installed" sh scripts/install.sh
 NVI_TEST_BINARY="$PWD/dist/installed/nvi" go test -race -count=3 -v -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out

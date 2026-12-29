@@ -7,10 +7,13 @@ import (
 )
 
 func TestSecrets(t *testing.T) {
-	for _, line := range []string{"sk_CANARY123", "sk-CANARY123", "oauth_CANARY123", "Bearer CANARY123", "Authorization: Bearer CANARY123", "client_secret=CANARY123", "?code=CANARY123&state=z", "code_verifier=CANARY123", "{\"refresh_token\":\n \"CANARY123\"}", "session_CANARY123"} {
+	for _, line := range []string{"?accessToken=CANARY&email=me", "sk_CANARY123", "sk-CANARY123", "oauth_CANARY123", "Bearer CANARY123", "Authorization: Bearer CANARY123", "client_secret=CANARY123", "?code=CANARY123&state=z", "code_verifier=CANARY123", "{\"refresh_token\":\n \"CANARY123\"}", "session_CANARY123"} {
 		if strings.Contains(Clean(line), "CANARY") {
 			t.Fatal("redaction failed")
 		}
+	}
+	if got := Clean("open http://127.0.0.1:4321/cb/nonce?email=me&accessToken=" + "oauth_CANARY" + "&defaultTeamId=test now"); got != "open [REDACTED] now" {
+		t.Fatal("callback URL or identity exposed")
 	}
 	var out bytes.Buffer
 	w := LineWriter{Out: &out, Secrets: []string{"CANARY", ""}}

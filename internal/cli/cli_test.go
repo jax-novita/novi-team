@@ -25,7 +25,7 @@ func env(t *testing.T) *m.Server {
 	s := m.New()
 	t.Cleanup(s.Close)
 	dir := t.TempDir()
-	for k, v := range map[string]string{"HOME": dir, "USERPROFILE": dir, "NVI_TEAM_ID": m.Team, "NVI_GATEWAY": s.URL, "NVI_CLIENT_ID": "", "NVI_CLIENT_SECRET": m.Secret, "NVI_SESSION_TOKEN": "", "NVI_API_KEY": ""} {
+	for k, v := range map[string]string{"HOME": dir, "USERPROFILE": dir, "NVI_TEAM_ID": m.Team, "NVI_GATEWAY": s.URL, "NVI_CLIENT_ID": "", "NVI_BROWSER_CLIENT_ID": "", "NVI_CLIENT_SECRET": m.Secret, "NVI_SESSION_TOKEN": "", "NVI_API_KEY": ""} {
 		t.Setenv(k, v)
 	}
 	return s
@@ -51,7 +51,7 @@ func TestEmployee(t *testing.T) {
 	invoke(t, 2, "whoami")
 	invoke(t, 3, "login", "--token", m.Session, "--api-key", m.Key)
 	invoke(t, 3, "login", "--method", "invalid")
-	invoke(t, 3, "login")
+	invoke(t, 3, "login", "--no-browser", "--timeout", "20ms")
 	invoke(t, 3, "login", "--method", "key", "--token", m.Session)
 	t.Setenv("NVI_SESSION_TOKEN", m.Session)
 	invoke(t, 0, "login", "--debug", "--json")

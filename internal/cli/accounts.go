@@ -174,7 +174,7 @@ func (a *app) memberCmd() *cobra.Command {
 		if err := a.prepareMember(cmd, args); err != nil {
 			return err
 		}
-		if cmd.Flags().Changed("models") && a.cred.Method == "oauth" {
+		if cmd.Flags().Changed("models") && (a.cred.Method == "oauth" || a.cred.Method == auth.BrowserMethod) {
 			return exit{1, "unsupported: OAuth temporary keys cannot have model policies"}
 		}
 		if !isAdmin(a.cred.Identity.Role) {

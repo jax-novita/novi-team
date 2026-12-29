@@ -7,11 +7,14 @@ import (
 	"strings"
 )
 
+// Remove the whole loopback callback, including the nonce and identity fields.
+var callback = regexp.MustCompile(`(?i)https?://(?:127\.0\.0\.1|localhost)(?::[0-9]+)?/[^\s"'<>]*[?&]accessToken=[^\s"'<>]*`)
 var token = regexp.MustCompile(`(?i)\b(?:sk[-_]|oauth_|session_)[a-z0-9._~+/-]+=*`)
 var header = regexp.MustCompile(`(?i)(authorization["']?\s*[:=]\s*["']?(?:bearer\s+)?)[^\s,"'}]+`)
-var field = regexp.MustCompile(`(?i)((?:bearer\s+|(?:api[_-]?key|client_secret|refresh_token|access_token|code_verifier|\bcode|anthropic_auth_token)\b["']?\s*[:=]\s*["']?))[^&\s,"'}]+`)
+var field = regexp.MustCompile(`(?i)((?:bearer\s+|(?:api[_-]?key|client_secret|refresh_token|access_?token|code_verifier|\bcode|anthropic_auth_token)\b["']?\s*[:=]\s*["']?))[^&\s,"'}]+`)
 
 func Clean(s string, secrets ...string) string {
+	s = callback.ReplaceAllString(s, "[REDACTED]")
 	for _, secret := range secrets {
 		if secret != "" {
 			s = strings.ReplaceAll(s, secret, "[REDACTED]")
