@@ -59,7 +59,8 @@ func TestContract(t *testing.T) {
 		t.Fatal("unsafe path")
 	}
 	s.Console(true)
-	check(c.Invite(ctx, m.Admin, "test@example.invalid"))
+	_, err = c.Invite(ctx, m.Admin, "test@example.invalid")
+	check(err)
 	redirect := "http://127.0.0.1:4567/callback"
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Get(c.AuthorizeURL() + "?client_id=nvi&redirect_uri=" + url.QueryEscape(redirect))

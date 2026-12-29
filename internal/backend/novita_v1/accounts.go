@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	b "github.com/jax-novita/nvi/internal/backend"
@@ -25,6 +26,14 @@ func (v *integer) UnmarshalJSON(raw []byte) error {
 }
 
 func (c *Client) Budgets(ctx context.Context, access string) ([]b.Budget, error) {
+	return c.budgets(ctx, c.api+"/openapi/v1/user/team/budget-list", access)
+}
+
+func (c *Client) SessionBudgets(ctx context.Context, session string) ([]b.Budget, error) {
+	return c.budgets(ctx, c.console+"/v1/user/team/budget-list", session)
+}
+
+func (c *Client) budgets(ctx context.Context, endpoint, access string) ([]b.Budget, error) {
 	var reply struct {
 		Budgets []struct {
 			Member                     string `json:"member_id"`
@@ -34,7 +43,7 @@ func (c *Client) Budgets(ctx context.Context, access string) ([]b.Budget, error)
 			Used, Remaining            integer
 		}
 	}
-	if err := c.get(ctx, "/openapi/v1/user/team/budget-list", access, &reply); err != nil {
+	if _, err := c.request(ctx, "GET", endpoint, access, nil, &reply); err != nil {
 		return nil, err
 	}
 	rows := make([]b.Budget, 0, len(reply.Budgets))
@@ -98,9 +107,28 @@ func (c *Client) SetModels(ctx context.Context, access, keyID string, models []s
 	return err
 }
 
-func (c *Client) Invite(ctx context.Context, access, email string) error {
-	_, err := c.request(ctx, "POST", c.console+"/v1/user/team/batch-invite-by-email", access, map[string]any{"emails": []string{email}, "role": "developer"}, nil)
-	return err
+func (c *Client) Invite(ctx context.Context, access, email string) (string, error) {
+	var reply struct {
+		URLs []struct {
+			Email string `json:"email"`
+			URL   string `json:"invite_url"`
+		}
+	}
+	payload := map[string]any{"emails": []string{email}, "role": "developer"}
+	if _, err := c.request(ctx, "POST", c.console+"/v1/user/team/batch-invite-by-email", access, payload, &reply); err != nil {
+		return "", err
+	}
+	// Never display another recipient's invitation or a server echo of the session.
+	for _, item := range reply.URLs {
+		if !strings.EqualFold(item.Email, email) {
+			continue
+		}
+		u, err := url.Parse(item.URL)
+		if err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.Contains(item.URL, access) {
+			return item.URL, nil
+		}
+	}
+	return "", errors.New("invitation submitted but no matching invite URL returned; verify member ls before retrying")
 }
 
 func (c *Client) Remove(ctx context.Context, access, member string) error {

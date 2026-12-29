@@ -39,11 +39,19 @@ jobs:
           $binary = Join-Path $dist.FullName $name
           go build -o $binary ./cmd/nvi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $sha = (Get-FileHash $binary -Algorithm SHA256).Hash
+          function Digest($path) {
+            $stream = [IO.File]::OpenRead($path)
+            try { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+            finally { $stream.Dispose() }
+          }
+          $sha = Digest $binary
           "$sha  $name" | Set-Content -Encoding ascii dist/SHA256SUMS
           $env:NVI_RELEASE_URL = ([Uri]($dist.FullName + '/')).AbsoluteUri
           $env:NVI_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'nvi install'
-          ./scripts/install.ps1
+          foreach ($shell in @('powershell.exe', 'pwsh.exe')) {
+            & $shell -NoProfile -NonInteractive -File ./scripts/install.ps1
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           $env:NVI_TEST_BINARY = Join-Path $env:NVI_INSTALL_DIR 'nvi.exe'
-          if ((Get-FileHash $env:NVI_TEST_BINARY).Hash -ne $sha) { throw 'wrong installed binary' }
+          if ((Digest $env:NVI_TEST_BINARY) -ne $sha) { throw 'wrong installed binary' }
           go test -count=1 -v -run Binary ./internal/cli

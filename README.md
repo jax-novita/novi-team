@@ -4,7 +4,9 @@
 
 Give your agent [AGENTS.md](AGENTS.md), your company Team ID, approved download URL, invitees and budgets. Authorize your own account once in the browser. The agent verifies your role, invites colleagues, applies budgets to active members and returns `nvi handoff` instructions. No shared API key.
 
-Use `nvi handoff --release-url https://downloads.example.org/nvi` with your **actual** public HTTPS directory containing both installers, five binaries and SHA256SUMS. Without the flag the command points to GitHub's latest public release. A private or unpublished release is not accessible anonymously. A signed-in maintainer can instead run `gh release download --repo jax-novita/nvi --pattern install.sh --output - | sh` or `gh release download --repo jax-novita/nvi --pattern install.ps1 --output - | Out-String | Invoke-Expression`.
+Use `nvi handoff --release-url https://downloads.example.org/nvi` with your **actual** public HTTPS directory containing both installers, five binaries and SHA256SUMS. Without the flag the command points to GitHub's latest public release. A private or unpublished release is not accessible anonymously.
+
+For invitations and removals use **your own administrator Console session**. With NVI_SESSION_TOKEN provisioned locally, run `nvi member add EMAIL --json`. Alternatively use `nvi member add EMAIL --session - --json` or `nvi member remove MEMBER_ID --session -` to read the session from stdin without displaying it. The session must match the saved team and member when logged in. Share the returned `invite_url` **only with the intended recipient**. Verify membership with `nvi member ls --json` after acceptance. If no session is provided and the key is rejected, use [Team settings](https://novita.ai/settings/team).
 
 ## Colleague · three commands
 
@@ -25,9 +27,20 @@ Accept the invitation first. Use your administrator's handoff in one terminal. I
    ```
 
 2. Sign in: `nvi login --team TEAM_ID --client-id PUBLIC_CLIENT_ID`. Choose your company team in the browser. If OAuth is unavailable, your own authorized Console session must be provisioned locally (NVI_SESSION_TOKEN); then use `nvi login --team TEAM_ID` instead. It creates a member key automatically.
-3. Run `nvi setup`, then restart Codex and Claude Code. This detects installed clients and runs **one small billable probe** before writing. No client yet? Follow the printed install instruction and rerun setup. Target one explicitly with `nvi setup codex --model MODEL_ID` or `nvi setup claude`.
+3. Run `nvi setup` and restart the detected clients. One small billable probe checks gateway connectivity before writing. Discovery checks PATH, common local/npm/Homebrew directories, app bundles and existing profiles. No client yet? Follow the printed install instruction and rerun setup.
 
-Credentials and backups in ~/.nvi/ and managed settings in ~/.codex/config.toml or ~/.claude/settings.json are private plaintext (0600 or a Windows user-only ACL). Never share them. `nvi run -- COMMAND` injects credentials into a child process instead. After token rotation, rerun setup and restart clients. Undo with `nvi setup --uninstall`, then `nvi logout`. This does not revoke server keys. Use `nvi quota`, `nvi usage 7d` and `nvi --help` for details.
+To configure just one client, use `nvi setup CLIENT`. Add `--model MODEL_ID` to select a catalog model.
+
+| CLIENT | What changes |
+|---|---|
+| `codex` | Responses provider in `~/.codex/config.toml`; leaves auth.json alone |
+| `claude` | Anthropic URL, token, selected and fallback models in `~/.claude/settings.json`; merges `hasCompletedOnboarding: true` into `~/.claude.json` |
+| `opencode` | OpenAI-compatible `provider.nvi` and model in `~/.config/opencode/opencode.json` |
+| `pi` | `~/.pi/agent/models.json` and defaults in `settings.json`; existing defaults stay unless you explicitly pass `--model` |
+| `dsh` | Responses provider under `llm-pi-ai.providers.nvi` in `~/.dsh/settings.yaml` |
+| `magpie` | Adds or updates provider `nvi` via Magpie CLI. NVI_MAGPIE_BIN can point to its executable. This ID is reserved for nvi and is removed on uninstall. |
+
+Credentials, original backups and managed files are private plaintext (0600 or a Windows user-only ACL). Never share them. Magpie manages its own storage. Undo one client with `nvi setup CLIENT --uninstall`, or all managed clients with `nvi setup --uninstall` before `nvi logout`. Unchanged files are restored byte for byte; later edits are preserved. Logout does not revoke server keys. Rerun setup after credential rotation. `nvi run -- COMMAND` injects credentials into a child process instead. If detailed `nvi usage` returns 403, use `nvi quota` for your remaining allowance or ask the administrator for billing details.
 
 ## Offline development and QA
 
@@ -42,4 +55,4 @@ NVI_TEST_BINARY="$PWD/dist/installed/nvi" go test -race -count=3 -v -coverprofil
 go tool cover -func=coverage.out
 ```
 
-On Windows, run the build in Git Bash and use the absolute installed nvi.exe path for NVI_TEST_BINARY. See [Windows CI](.github/workflows/ci.yml) for PowerShell. NVI_RELEASE_URL takes priority over authenticated gh and anonymous GitHub HTTPS; NVI_VERSION pins a release tag when no URL is set. Every installer checks SHA256SUMS before replacement. Custom gateways accept HTTPS or loopback HTTP. Do not use production for automated tests.
+On Windows, run the build in Git Bash and use the absolute installed nvi.exe path for NVI_TEST_BINARY. See [Windows CI](.github/workflows/ci.yml) for PowerShell. With powershell.exe and pwsh on PATH, the binary onboarding test runs the local installer under both shells and simulates all six clients, including a stub Magpie CLI. NVI_RELEASE_URL takes priority over authenticated gh and anonymous GitHub HTTPS; NVI_VERSION pins a release tag when no URL is set. Every installer checks SHA256SUMS before replacement. Custom gateways accept HTTPS or loopback HTTP. Do not use production for automated tests.

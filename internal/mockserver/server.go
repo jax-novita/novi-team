@@ -19,6 +19,7 @@ import (
 )
 
 const Key = "sk_" + "CANARYMEMBER1234567890"
+const AdminSession = "session_" + "CANARYADMINSESSION"
 const Session = "CANARYSESSION1234567890"
 const Admin = "sk_CANARYADMIN1234567890"
 const Access = "oauth_CANARYACCESS1234567890"
@@ -149,12 +150,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := strings.TrimPrefix(auth, "Bearer ")
-	if s.revoked || token == "" || token != Key && token != Admin && token != Session && token != s.access {
+	if s.revoked || token == "" || token != Key && token != Admin && token != AdminSession && token != Session && token != s.access {
 		w.WriteHeader(401)
 		return
 	}
 	id := b.Identity{Team: Team, Member: Member, Role: "developer", Email: "member@example.invalid", KeyID: "key-1"}
-	if token == Admin {
+	if token == Admin || token == AdminSession {
 		id.Role = "admin"
 		id.Member = "admin"
 		id.Email = "admin@example.invalid"
@@ -190,7 +191,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.budget.Used += 100
 		s.budget.Remaining = s.budget.Limit - s.budget.Used
 		reply(w, map[string]any{"choices": []any{map[string]string{"text": "ok"}}})
-	case "/openapi/v1/user/team/budget-list":
+	case "/openapi/v1/user/team/budget-list", "/v1/user/team/budget-list":
 		reply(w, map[string]any{"budgets": []b.Budget{s.budget}})
 	case "/openapi/v1/billing/balance/total":
 		reply(w, map[string]string{"totalBalance": "100000"})
@@ -202,7 +203,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) admin(w http.ResponseWriter, r *http.Request, token string) {
-	if token != Admin {
+	if token != Admin && token != AdminSession {
 		w.WriteHeader(403)
 		return
 	}
@@ -229,13 +230,21 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, token string) {
 			return
 		}
 	case "/v1/user/team/batch-invite-by-email", "/v1/user/team/remove-member":
-		if !s.console {
+		if !s.console && token != AdminSession {
 			w.WriteHeader(403)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "remove-member") {
 			s.revoked = true
+			break
 		}
+		var req struct{ Emails []string }
+		if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Emails) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		reply(w, map[string]any{"urls": []map[string]string{{"email": req.Emails[0], "invite_url": "https://example.invalid/team-invite?token=mock-invitation"}}})
+		return
 	default:
 		w.WriteHeader(404)
 		return

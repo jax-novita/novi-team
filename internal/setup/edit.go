@@ -24,14 +24,20 @@ func parse(client string, raw []byte) (map[string]any, error) {
 	var err error
 	if client == "codex" {
 		err = toml.Unmarshal(data, &doc)
+	} else if client == "dsh" {
+		err = decodeYAML(data, &doc)
 	} else {
 		err = json.Unmarshal(data, &doc)
 	}
 	if err != nil || doc == nil {
 		return nil, errors.New("invalid client configuration; original preserved")
 	}
-	for _, key := range []string{"env", "model_providers"} {
-		if v, ok := doc[key]; ok {
+	containers := map[string][]string{
+		"codex": {"model_providers"}, "claude": {"env"}, "opencode": {"provider"},
+		"pi": {"providers"}, "dsh": {"llm-pi-ai", "llm-pi-ai.providers"},
+	}
+	for _, key := range containers[client] {
+		if v := get(doc, key); v != nil {
 			if _, valid := v.(map[string]any); !valid {
 				return nil, errors.New("unexpected client configuration structure")
 			}
@@ -55,6 +61,11 @@ func patch(client string, raw []byte, changes map[string]any, before map[string]
 	var err error
 	if client == "codex" {
 		edited = editTOML(data, changes)
+	} else if client == "dsh" {
+		edited, err = editYAML(data, changes, before)
+		if err != nil {
+			return nil, err
+		}
 	} else {
 		if len(bytes.TrimSpace(data)) == 0 {
 			data = []byte("{}")
@@ -71,10 +82,13 @@ func patch(client string, raw []byte, changes map[string]any, before map[string]
 				return nil, err
 			}
 		}
-		doc, _ := parse(client, edited)
-		env, _ := doc["env"].(map[string]any)
-		if len(env) == 0 && before["env"] == nil {
-			edited, err = sjson.DeleteBytes(edited, "env")
+		// Remove containers we created, but preserve originally empty user objects.
+		doc, err := parse(client, edited)
+		if err != nil {
+			return nil, err
+		}
+		for _, parent := range emptyParents(doc, changes, before) {
+			edited, err = sjson.DeleteBytes(edited, parent)
 			if err != nil {
 				return nil, err
 			}
@@ -113,18 +127,34 @@ func unmanaged(doc map[string]any, changes map[string]any) map[string]any {
 		}
 		delete(parent, parts[len(parts)-1])
 	}
-	if providers, ok := doc["model_providers"].(map[string]any); ok {
-		if nvi, ok := providers["nvi"].(map[string]any); ok && len(nvi) == 0 {
-			delete(providers, "nvi")
-		}
-		if len(providers) == 0 {
-			delete(doc, "model_providers")
-		}
-	}
-	if env, ok := doc["env"].(map[string]any); ok && len(env) == 0 {
-		delete(doc, "env")
-	}
+	emptyParents(doc, changes, nil)
 	return doc
+}
+
+// Prune deepest-first so a newly empty provider block can disappear as well.
+func emptyParents(doc, changes, before map[string]any) []string {
+	var removed []string
+	for _, key := range sorted(changes) {
+		for {
+			i := strings.LastIndexByte(key, '.')
+			if i < 0 {
+				break
+			}
+			key = key[:i]
+			obj, ok := get(doc, key).(map[string]any)
+			if !ok || len(obj) != 0 || get(before, key) != nil {
+				break
+			}
+			parts := strings.Split(key, ".")
+			parent := doc
+			for _, part := range parts[:len(parts)-1] {
+				parent, _ = parent[part].(map[string]any)
+			}
+			delete(parent, parts[len(parts)-1])
+			removed = append(removed, key)
+		}
+	}
+	return removed
 }
 
 func sorted(values map[string]any) []string {

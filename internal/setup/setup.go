@@ -1,5 +1,5 @@
-// Package setup manages a single native configuration file per client. The
-// journal stores hashes only. Original bytes are kept in a private backup.
+// Package setup plans all files for one client before applying any change.
+// Journals contain only hashes; original bytes live in private backups.
 package setup
 
 import (
@@ -12,43 +12,99 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/jax-novita/nvi/internal/local"
 )
 
-type Config struct{ Home, Client, Gateway, Token, Model string }
-
 type journal struct {
 	Path                string
 	Original, Installed string
-	Existed             bool
-	Merged              bool
+	Existed, Merged     bool
 	Managed             map[string]string
 	Pending             map[string]string `json:",omitempty"`
 }
 
 func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
+func hash(v any) string         { raw, _ := json.Marshal(v); return digest(raw) }
 
-func hash(v any) string { raw, _ := json.Marshal(v); return digest(raw) }
-
-func (c Config) path() string {
-	if c.Client == "codex" {
-		return filepath.Join(c.Home, ".codex", "config.toml")
-	}
-	return filepath.Join(c.Home, ".claude", "settings.json")
+type fileState struct {
+	data   []byte
+	exists bool
 }
 
-func (c Config) values() map[string]string {
-	if c.Client == "claude" {
-		return map[string]string{"env.ANTHROPIC_BASE_URL": c.Gateway + "/anthropic", "env.ANTHROPIC_AUTH_TOKEN": c.Token, "env.ANTHROPIC_MODEL": c.Model}
+func readState(path string) (fileState, error) {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return fileState{}, nil
 	}
-	return map[string]string{"model_provider": "nvi", "model": c.Model, "model_providers.nvi.name": "Novita Enterprise", "model_providers.nvi.base_url": c.Gateway + "/openai/v1", "model_providers.nvi.wire_api": "responses", "model_providers.nvi.experimental_bearer_token": c.Token}
+	if err != nil {
+		return fileState{}, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0200 == 0 {
+		return fileState{}, errors.New("configuration is read-only or not a regular file")
+	}
+	raw, err := os.ReadFile(path)
+	return fileState{raw, true}, err
 }
+func (f fileState) equal(g fileState) bool {
+	return f.exists == g.exists && bytes.Equal(f.data, g.data)
+}
+
+type mutation struct {
+	path          string
+	before, after fileState
+}
+
+func (m mutation) write() error {
+	live, err := readState(m.path)
+	if err != nil {
+		return err
+	}
+	if !live.equal(m.before) {
+		return errors.New("configuration changed during setup; retry")
+	}
+	if m.after.equal(m.before) {
+		return nil
+	}
+	if !m.after.exists {
+		return os.Remove(m.path)
+	}
+	return local.Write(m.path, m.after.data)
+}
+
+// Roll back only our own writes. Do not overwrite a user's intervening edit.
+func commit(changes []mutation) error {
+	for i, change := range changes {
+		if err := change.write(); err != nil {
+			for k := i - 1; k >= 0; k-- {
+				prev := changes[k]
+				if undoErr := (mutation{prev.path, prev.after, prev.before}).write(); undoErr != nil {
+					return errors.Join(err, fmt.Errorf("rollback incomplete; check backups: %w", undoErr))
+				}
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+type plan struct {
+	changes   []mutation
+	conflicts []string
+}
+
+func (p *plan) add(path string, old, new fileState) {
+	if !old.equal(new) {
+		p.changes = append(p.changes, mutation{path, old, new})
+	}
+}
+func metadata(j journal) fileState { raw, _ := json.Marshal(j); return fileState{raw, true} }
 
 func (c Config) Apply(ctx context.Context, uninstall bool) error {
-	if c.Client != "codex" && c.Client != "claude" {
-		return errors.New("expected codex or claude")
+	if !slices.Contains(Clients(), c.Client) {
+		return errors.New("unsupported client")
 	}
 	if !uninstall && (c.Model == "" || c.Token == "" || c.Gateway == "") {
 		return errors.New("incomplete setup parameters")
@@ -59,99 +115,108 @@ func (c Config) Apply(ctx context.Context, uninstall bool) error {
 		return err
 	}
 	defer unlock()
-	path := c.path()
+	if c.Client == "magpie" {
+		return c.applyMagpie(ctx, uninstall)
+	}
+	var p plan
+	for _, spec := range c.files() {
+		if err := p.prepare(c, spec, uninstall); err != nil {
+			return err
+		}
+	}
+	if err = commit(p.changes); err != nil {
+		return err
+	}
+	if len(p.conflicts) > 0 {
+		return fmt.Errorf("kept user edits to %s; original backup retained", strings.Join(p.conflicts, ", "))
+	}
+	return nil
+}
+
+func (p *plan) prepare(c Config, spec fileSpec, uninstall bool) error {
+	state := filepath.Join(c.Home, ".nvi")
+	meta := filepath.Join(state, spec.id+".json")
+	record, err := readState(meta)
+	if err != nil {
+		return err
+	}
+	if uninstall && !record.exists {
+		return nil
+	} // Includes pre-v0.2 Claude installs.
+	path := filepath.Join(c.Home, spec.relative)
 	if stat, e := os.Lstat(path); e == nil && stat.Mode()&os.ModeSymlink != 0 {
 		path, err = filepath.EvalSymlinks(path)
 		if err != nil {
 			return err
 		}
 	}
-	stat, err := os.Stat(path)
-	exists := err == nil
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if exists && (!stat.Mode().IsRegular() || stat.Mode().Perm()&0200 == 0) {
-		return errors.New("configuration is read-only or not a regular file")
-	}
-	current, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	doc, err := parse(c.Client, current)
+	current, err := readState(path)
 	if err != nil {
 		return err
 	}
-	meta := filepath.Join(state, c.Client+".json")
-	raw, err := os.ReadFile(meta)
-	fresh := os.IsNotExist(err)
-	if err != nil && !fresh {
+	doc, err := parse(c.Client, current.data)
+	if err != nil {
 		return err
 	}
-	j := journal{Path: path, Original: digest(current), Existed: exists}
-	original := current
-	if fresh {
-		if uninstall {
-			return nil
-		}
-		if c.Client == "codex" && get(doc, "model_providers.nvi") != nil {
-			return errors.New("existing nvi provider is not managed by this installation")
-		}
-	} else {
-		if json.Unmarshal(raw, &j) != nil || j.Path != path || len(j.Original) != 64 || strings.ContainsAny(j.Original, "/\\") {
+	j := journal{Path: path, Original: digest(current.data), Existed: current.exists}
+	if record.exists {
+		if json.Unmarshal(record.data, &j) != nil || j.Path != path || len(j.Original) != 64 || strings.ContainsAny(j.Original, "/\\") || len(j.Managed)+len(j.Pending) == 0 {
 			return errors.New("invalid journal or changed config path")
 		}
-	}
-	backup := filepath.Join(state, "backups", c.Client+"-"+j.Original+".bak")
-	if !fresh {
-		original, err = os.ReadFile(backup)
-		if err != nil || digest(original) != j.Original {
-			return errors.New("original backup missing or corrupt; configuration untouched")
+	} else {
+		if spec.provider != "" && get(doc, spec.provider) != nil {
+			return errors.New("existing nvi provider is not managed by this installation")
 		}
-		if j.Pending != nil {
-			for key, value := range j.Pending {
-				if hash(get(doc, key)) == value {
-					if j.Managed == nil {
-						j.Managed = map[string]string{}
-					}
-					j.Managed[key] = value
-				}
-			}
+		if spec.id == "pi-settings" && !c.SetDefault && (hasDefault(doc["defaultProvider"]) || hasDefault(doc["defaultModel"])) {
+			return nil
 		}
 	}
-	before, err := parse(c.Client, original)
+	backupPath := filepath.Join(state, "backups", spec.id+"-"+j.Original+".bak")
+	backup, err := readState(backupPath)
 	if err != nil {
 		return err
 	}
-	// Once there has been a user edit, a later re-install must not turn the
-	// edited file into a candidate for full rollback.
-	if !fresh && digest(current) != j.Installed {
-		j.Merged = true
+	if (record.exists && !backup.exists) || (backup.exists && digest(backup.data) != j.Original) {
+		return errors.New("original backup missing or corrupt; configuration untouched")
+	}
+	original := current
+	if record.exists {
+		original = fileState{backup.data, j.Existed}
+		if j.Managed == nil {
+			j.Managed = map[string]string{}
+		}
+		for key, value := range j.Pending {
+			if hash(get(doc, key)) == value {
+				j.Managed[key] = value
+			}
+		}
+		// A re-install after a user edit must never enable full rollback again.
+		if digest(current.data) != j.Installed {
+			j.Merged = true
+		}
 	}
 	if uninstall && !j.Merged {
-		live, e := os.ReadFile(path)
-		if e != nil || !bytes.Equal(live, current) {
-			return errors.New("configuration changed during uninstall; retry")
-		}
-		if j.Existed {
-			err = local.Write(path, original)
-		} else {
-			err = os.Remove(path)
-		}
-		if err != nil {
-			return err
-		}
-		return os.Remove(meta)
+		p.add(path, current, original)
+		p.add(meta, record, fileState{})
+		return nil
+	}
+	before, err := parse(c.Client, original.data)
+	if err != nil {
+		return err
 	}
 	changes := map[string]any{}
 	next := map[string]string{}
-	conflicts := []string{}
-	for key, value := range c.values() {
-		live := get(doc, key)
-		prior := get(before, key)
+	for key, value := range spec.values {
+		live, prior := get(doc, key), get(before, key)
+		if uninstall && j.Managed[key] == "" {
+			continue
+		}
 		unchanged := reflect.DeepEqual(live, prior) && (uninstall || j.Managed[key] == "")
-		if !fresh && hash(live) != j.Managed[key] && !unchanged {
-			conflicts = append(conflicts, key)
+		if record.exists && hash(live) != j.Managed[key] && !unchanged {
+			if !uninstall {
+				return errors.New("managed settings edited by user; uninstall before reconfiguring")
+			}
+			p.conflicts = append(p.conflicts, key)
 			continue
 		}
 		if uninstall {
@@ -161,62 +226,30 @@ func (c Config) Apply(ctx context.Context, uninstall bool) error {
 			next[key] = hash(value)
 		}
 	}
-	if !uninstall && len(conflicts) > 0 {
-		return errors.New("managed settings edited by user; uninstall before reconfiguring")
-	}
-	edited, err := patch(c.Client, current, changes, before)
+	edited, err := patch(c.Client, current.data, changes, before)
 	if err != nil {
 		return err
 	}
-	if fresh {
-		if err = local.Write(backup, current); err != nil {
-			return err
+	if uninstall {
+		if current.exists {
+			p.add(path, current, fileState{edited, true})
 		}
-	}
-	// Check for an editor save between parsing and committing the replacement.
-	live, err := os.ReadFile(path)
-	if (err != nil && !os.IsNotExist(err)) || exists != (err == nil) || !bytes.Equal(live, current) {
-		return errors.New("configuration changed during setup; retry")
-	}
-	if !uninstall {
-		if !fresh && j.Installed == digest(edited) && bytes.Equal(current, edited) {
-			return nil
-		}
-		j.Installed = digest(edited)
-		j.Pending = next
-		encoded, _ := json.Marshal(j)
-		if err = local.Write(meta, encoded); err != nil {
-			return err
-		}
-	}
-	if !bytes.Equal(current, edited) {
-		if err = local.Write(path, edited); err != nil {
-			return err
-		}
-	}
-	if !uninstall {
-		j.Managed = next
-		j.Pending = nil
-		encoded, _ := json.Marshal(j)
-		return local.Write(meta, encoded)
-	}
-	if err = os.Remove(meta); err != nil {
-		return err
-	}
-	if len(conflicts) > 0 {
-		return fmt.Errorf("kept user edits to %s; original backup retained", strings.Join(conflicts, ", "))
-	}
-	return nil
-}
-
-func (c Config) Check() error {
-	raw, err := os.ReadFile(c.path())
-	if os.IsNotExist(err) {
+		p.add(meta, record, fileState{})
 		return nil
 	}
-	if err != nil {
-		return err
+	if record.exists && j.Pending == nil && j.Installed == digest(edited) && bytes.Equal(edited, current.data) && reflect.DeepEqual(next, j.Managed) {
+		return nil
 	}
-	_, err = parse(c.Client, raw)
-	return err
+	if !backup.exists {
+		p.add(backupPath, backup, fileState{current.data, true})
+	}
+	j.Installed = digest(edited)
+	j.Pending = next
+	pending := metadata(j)
+	p.add(meta, record, pending)
+	p.add(path, current, fileState{edited, true})
+	j.Managed = next
+	j.Pending = nil
+	p.add(meta, pending, metadata(j))
+	return nil
 }

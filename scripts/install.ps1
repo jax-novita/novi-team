@@ -26,13 +26,22 @@
             }
         }
         if ($source) {
-            $base = [Uri]($source.TrimEnd('/') + '/')
-            if ($base.Scheme -ne 'https' -and -not ($base.Scheme -eq 'http' -and $base.IsLoopback) -and -not ($base.IsFile -and -not $base.IsUnc)) { throw 'Expected HTTPS or a local source' }
+            $base = $null
+            if (-not [Uri]::TryCreate($source.TrimEnd('/') + '/', [UriKind]::Absolute, [ref]$base) -or
+                $base.UserInfo -or $base.Query -or $base.Fragment -or
+                -not (($base.Scheme -eq 'https' -and $base.Host) -or ($base.Scheme -eq 'http' -and $base.IsLoopback) -or ($base.IsFile -and -not $base.IsUnc))) {
+                throw 'Invalid NVI_RELEASE_URL. Use an HTTPS release directory, a loopback HTTP URL, or a local file:/// directory.'
+            }
             foreach ($item in @('SHA256SUMS', $asset)) {
                 $uri = [Uri]::new($base, $item)
                 $path = Join-Path $stage $item
-                if ($base.IsFile) { Copy-Item -LiteralPath $uri.LocalPath -Destination $path }
-                else { Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $path }
+                if ($base.IsFile) {
+                    if (-not [IO.File]::Exists($uri.LocalPath)) { throw "Missing $item in the local release directory. Check NVI_RELEASE_URL." }
+                    [IO.File]::Copy($uri.LocalPath, $path)
+                } else {
+                    try { Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $path }
+                    catch { throw "Cannot download $item. Check the release URL and version, or use authenticated gh for private releases." }
+                }
             }
         } else {
             $opts = @('release','download','--repo','jax-novita/nvi','--dir',$stage,'--pattern','SHA256SUMS','--pattern',$asset)
@@ -41,9 +50,18 @@
             if ($LASTEXITCODE) { throw 'Cannot download nvi. Check gh access to the private repository.' }
         }
         $candidate = Join-Path $stage $asset
-        $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $candidate).Hash
-        $lines = @(Get-Content -LiteralPath (Join-Path $stage 'SHA256SUMS') | Where-Object { $_ -match '^[0-9a-fA-F]{64}\s+\*?nvi-windows-amd64\.exe$' })
-        if ($lines.Count -ne 1 -or ($lines[0] -split '\s+')[0] -ne $sha) { throw 'nvi SHA-256 mismatch' }
+        $manifest = Join-Path $stage 'SHA256SUMS'
+        if (-not [IO.File]::Exists($manifest)) { throw 'Missing SHA256SUMS; refusing to install an unverified binary.' }
+        if (-not [IO.File]::Exists($candidate)) { throw "Missing $asset in release." }
+        $lines = @([IO.File]::ReadAllLines($manifest) -match '^[0-9a-fA-F]{64}\s+\*?nvi-windows-amd64\.exe$')
+        if ($lines.Count -ne 1) { throw "SHA256SUMS must have exactly one valid entry for $asset." }
+        $hasher = [Security.Cryptography.SHA256]::Create()
+        try {
+            $stream = [IO.File]::OpenRead($candidate)
+            try { $sha = [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-', '') }
+            finally { $stream.Dispose() }
+        } finally { $hasher.Dispose() }
+        if (($lines[0] -split '\s+')[0] -ne $sha) { throw 'nvi SHA-256 mismatch; previous installation preserved.' }
         $target = Join-Path $dest 'nvi.exe'
         if ([IO.File]::Exists($target)) { [IO.File]::Replace($candidate, $target, (Join-Path $stage 'previous.exe')) }
         else { [IO.File]::Move($candidate, $target) }

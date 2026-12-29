@@ -151,9 +151,14 @@ func (c *Client) Renew(ctx context.Context, id, secret, refresh string) (b.Token
 	return c.token(ctx, id, secret, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
 }
 
-func (c *Client) CreateKey(ctx context.Context, session, team string) (string, b.Identity, error) {
+func (c *Client) SessionIdentity(ctx context.Context, session string) (b.Identity, error) {
 	var current b.Identity
 	_, err := c.request(ctx, "GET", c.console+"/v1/user/team/info", session, nil, &current)
+	return current, err
+}
+
+func (c *Client) CreateKey(ctx context.Context, session, team string) (string, b.Identity, error) {
+	current, err := c.SessionIdentity(ctx, session)
 	if err != nil {
 		return "", current, err
 	}

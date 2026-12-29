@@ -93,12 +93,32 @@ func TestBinaryOnboarding(t *testing.T) {
 		if shell := os.Getenv("NVI_TEST_GIT_BASH"); shell != "" {
 			run(shell, "-ec", h.InstallSH)
 		}
-		run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; "+h.InstallPS)
+		for _, shell := range []string{"powershell.exe", "pwsh.exe"} {
+			if shell == "pwsh.exe" {
+				if _, err := exec.LookPath(shell); err != nil {
+					t.Log("pwsh not installed; PowerShell 7 not exercised")
+					continue
+				}
+			}
+			t.Log("installer:", shell)
+			run(shell, "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; function Get-FileHash { throw 'unexpected hash cmdlet dependency' }; "+h.InstallPS)
+		}
 	} else {
 		run("sh", "-ec", h.InstallSH)
 	}
 	run(installed, strings.Fields(h.Login)[1:]...)
-	originals := map[string]string{".codex/config.toml": "model = 'personal'\n", ".claude/settings.json": `{"theme":"dark"}`}
+	originals := map[string]string{
+		".codex/config.toml":             "model = 'personal'\n",
+		".claude/settings.json":          `{"theme":"dark"}`,
+		".claude.json":                   `{"projects":{},"hasCompletedOnboarding":false}`,
+		".config/opencode/opencode.json": `{"provider":{"mine":{}}}`,
+		".pi/agent/models.json":          `{"providers":{"mine":{}}}`,
+		".pi/agent/settings.json":        `{"theme":"light"}`,
+		".dsh/settings.yaml":             "# Existing provider\nllm-pi-ai:\n  providers:\n    mine: {}\n",
+	}
+	t.Setenv("NVI_MAGPIE_BIN", os.Args[0])
+	t.Setenv("NVI_TEST_MAGPIE", filepath.Join(home, "magpie-events"))
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	for name, contents := range originals {
 		path := filepath.Join(home, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -114,11 +134,17 @@ func TestBinaryOnboarding(t *testing.T) {
 	}
 	for name := range originals {
 		data, err := os.ReadFile(filepath.Join(home, name))
+		if name == ".claude.json" || name == ".pi/agent/settings.json" {
+			if err != nil || bytes.Contains(data, []byte("CANARY")) || bytes.Equal(data, []byte(originals[name])) {
+				t.Fatal("secondary settings missing or unsafe", name)
+			}
+			continue
+		}
 		if err != nil || !bytes.Contains(data, []byte(m.Key)) || bytes.Contains(data, []byte(m.Admin)) {
 			t.Fatal("unexpected client credentials")
 		}
 	}
-	for _, name := range []string{"codex.json", "claude.json"} {
+	for _, name := range []string{"codex.json", "claude.json", "claude-onboarding.json", "opencode.json", "pi.json", "pi-settings.json", "dsh.json", "magpie.json"} {
 		journal, err := os.ReadFile(filepath.Join(home, ".nvi", name))
 		if err != nil || bytes.Contains(journal, []byte("CANARY")) {
 			t.Fatal("missing or unsafe journal")
@@ -132,5 +158,9 @@ func TestBinaryOnboarding(t *testing.T) {
 			t.Fatal("client not restored")
 		}
 	}
-	t.Log("handoff -> install -> login -> setup: 2 profiles, 1 probe, 0 canary hits; both originals restored offline")
+	events, err := os.ReadFile(os.Getenv("NVI_TEST_MAGPIE"))
+	if err != nil || string(events) != "add key rm " {
+		t.Fatal("unexpected Magpie event sequence")
+	}
+	t.Log("handoff -> install -> login -> setup: 6 clients, 1 probe, 0 canary hits; all originals restored offline")
 }

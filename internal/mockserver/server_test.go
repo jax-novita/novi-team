@@ -89,11 +89,12 @@ func TestScenarios(t *testing.T) {
 		t.Fatal("disconnect")
 	}
 	check(c.SetModels(ctx, Admin, "key-1", []string{"alpha"}))
-	if c.Invite(ctx, Admin, "x@example.invalid") == nil {
+	if _, err := c.Invite(ctx, Admin, "x@example.invalid"); err == nil {
 		t.Fatal("console disabled")
 	}
 	s.Console(true)
-	check(c.Invite(ctx, Admin, "x@example.invalid"))
+	_, err = c.Invite(ctx, Admin, "x@example.invalid")
+	check(err)
 	check(c.Remove(ctx, Admin, Member))
 	if _, e = c.Who(ctx, key); b.Status(e) != 401 {
 		t.Fatal("revoke")

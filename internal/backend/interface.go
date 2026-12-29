@@ -97,6 +97,8 @@ type GatewayBackend interface {
 	Bills(ctx context.Context, access string, start, end time.Time) ([]Bill, error)
 	SetBudget(context.Context, string, Budget) error
 	SetModels(ctx context.Context, access, keyID string, models []string) error
-	Invite(ctx context.Context, access, email string) error
+	SessionIdentity(ctx context.Context, session string) (Identity, error)
+	SessionBudgets(ctx context.Context, session string) ([]Budget, error)
+	Invite(ctx context.Context, access, email string) (string, error)
 	Remove(ctx context.Context, access, member string) error
 }

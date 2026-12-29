@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 
 	"github.com/spf13/cobra"
@@ -15,35 +12,10 @@ import (
 	"github.com/jax-novita/nvi/internal/setup"
 )
 
-const installHelp = "No supported clients detected. Install Codex (npm install -g @openai/codex) or Claude Code (npm install -g @anthropic-ai/claude-code), then run nvi setup again."
+const installHelp = "No Codex, Claude Code, OpenCode, Pi, dsh or Magpie detected. Install Codex (npm install -g @openai/codex) or Claude Code (npm install -g @anthropic-ai/claude-code), then run nvi setup again."
 
-// Discovery never runs a program found in PATH. Uninstall uses only our own
-// journals, even if the user has removed a client from PATH in the meantime.
 func setupTargets(home string, uninstall bool) ([]string, error) {
-	var targets []string
-	for _, name := range []string{"codex", "claude"} {
-		if uninstall {
-			_, err := os.Lstat(filepath.Join(home, ".nvi", name+".json"))
-			if os.IsNotExist(err) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			dir, err := os.Stat(filepath.Join(home, "."+name))
-			if err != nil && !os.IsNotExist(err) {
-				return nil, err
-			}
-			if dir == nil || !dir.IsDir() {
-				if _, err := exec.LookPath(name); err != nil {
-					continue
-				}
-			}
-		}
-		targets = append(targets, name)
-	}
-	return targets, nil
+	return setup.Targets(home, uninstall)
 }
 
 func (a *app) setupCmd() *cobra.Command {
@@ -51,9 +23,9 @@ func (a *app) setupCmd() *cobra.Command {
 	var model string
 	var targets []string
 	cmd := &cobra.Command{
-		Use:       "setup [codex|claude]",
+		Use:       "setup [codex|claude|opencode|pi|dsh|magpie]",
 		Short:     "Configure detected clients with one billable check, or target a single client",
-		ValidArgs: []string{"codex", "claude"},
+		ValidArgs: setup.Clients(),
 		Args:      cobra.MatchAll(cobra.MaximumNArgs(1), cobra.OnlyValidArgs),
 	}
 	cmd.Flags().BoolVar(&uninstall, "uninstall", false, "restore managed settings, including clients no longer installed")
@@ -78,7 +50,7 @@ func (a *app) setupCmd() *cobra.Command {
 			return nil
 		}
 		ctx := cmd.Context()
-		config := setup.Config{Home: a.home, Gateway: a.gateway, Token: a.cred.Access}
+		config := setup.Config{Home: a.home, Gateway: a.gateway, Token: a.cred.Access, SetDefault: cmd.Flags().Changed("model")}
 		if !uninstall {
 			for _, client := range targets {
 				config.Client = client
@@ -103,6 +75,8 @@ func (a *app) setupCmd() *cobra.Command {
 			}
 			if uninstall {
 				a.print("%s: nvi settings removed\n", client)
+			} else if client == "magpie" {
+				a.print("magpie: configured provider nvi.\n")
 			} else {
 				a.print("%s: configured %s; restart the client. Re-run setup after credential changes.\n", client, config.Model)
 			}
@@ -157,10 +131,13 @@ func compatibleModels(items []b.Model, targets []string) []b.Model {
 			unspecified = append(unspecified, item)
 			continue
 		}
-		if slices.Contains(targets, "codex") && !slices.Contains(item.Endpoints, "responses") {
+		if (slices.Contains(targets, "codex") || slices.Contains(targets, "dsh")) && !slices.Contains(item.Endpoints, "responses") {
 			continue
 		}
 		if slices.Contains(targets, "claude") && !slices.Contains(item.Endpoints, "anthropic") {
+			continue
+		}
+		if (slices.Contains(targets, "pi") || slices.Contains(targets, "opencode")) && !slices.Contains(item.Endpoints, "chat/completions") {
 			continue
 		}
 		compatible = append(compatible, item)

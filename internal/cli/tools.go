@@ -69,7 +69,11 @@ func (a *app) doctorCmd() *cobra.Command {
 				warnings = append(warnings, name)
 			}
 		}
-		for _, client := range []string{"codex", "claude"} {
+		clients, err := setup.Targets(a.home, false)
+		if err != nil {
+			return err
+		}
+		for _, client := range clients {
 			if err := (setup.Config{Home: a.home, Client: client}).Check(); err != nil {
 				warnings = append(warnings, client+": invalid configuration")
 			}

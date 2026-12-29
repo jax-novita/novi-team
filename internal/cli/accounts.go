@@ -5,13 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/jax-novita/nvi/internal/auth"
 	b "github.com/jax-novita/nvi/internal/backend"
+	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
 )
 
 func money(n int64) string {
@@ -108,9 +111,67 @@ func isAdmin(role string) bool {
 	return strings.EqualFold(role, "owner") || strings.EqualFold(role, "admin")
 }
 
+// Console sessions are ephemeral and only used by add/remove. Check that the
+// session belongs to the selected team before sending a mutation.
+func (a *app) prepareMember(cmd *cobra.Command, args []string) error {
+	if cmd.Flags().Lookup("session") == nil {
+		return a.prepare(cmd, args)
+	}
+	if !cmd.Flags().Changed("session") {
+		a.session = os.Getenv("NVI_SESSION_TOKEN")
+	}
+	if a.session == "" && !cmd.Flags().Changed("session") {
+		return a.prepare(cmd, args)
+	}
+	if a.session == "-" {
+		value, err := input("-", "")
+		if err != nil {
+			return err
+		}
+		a.session = value
+	}
+	a.session = strings.TrimSpace(a.session)
+	if a.session == "" {
+		return errors.New("expected a Console session")
+	}
+	saved, err := a.store.Read()
+	if err != nil && !errors.Is(err, auth.ErrLogin) {
+		return err
+	}
+	if a.gateway == "" {
+		a.gateway = os.Getenv("NVI_GATEWAY")
+	}
+	a.gateway = strings.TrimRight(a.gateway, "/")
+	if a.gateway == "" {
+		a.gateway = saved.Gateway
+	}
+	if a.gateway == "" {
+		a.gateway = v1.Default
+	}
+	if saved.Gateway != "" && saved.Gateway != a.gateway {
+		return b.ErrIdentity
+	}
+	a.api, err = v1.New(a.gateway)
+	if err != nil {
+		return err
+	}
+	who, err := a.api.SessionIdentity(cmd.Context(), a.session)
+	if err != nil {
+		return fmt.Errorf("cannot verify Console session; sign in again: %w", err)
+	}
+	if err = auth.Validate(who, saved.Identity); err != nil {
+		return err
+	}
+	if a.team != "" && who.Team != a.team {
+		return b.ErrIdentity
+	}
+	a.cred = auth.Credentials{Identity: who, Method: "session"}
+	return nil
+}
+
 func (a *app) memberCmd() *cobra.Command {
 	parent := &cobra.Command{Use: "member", Short: "Manage company members and budgets", PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		if err := a.prepare(cmd, args); err != nil {
+		if err := a.prepareMember(cmd, args); err != nil {
 			return err
 		}
 		if cmd.Flags().Changed("models") && a.cred.Method == "oauth" {
@@ -123,41 +184,64 @@ func (a *app) memberCmd() *cobra.Command {
 	}}
 	parent.AddCommand(simple("ls", "List active and invited members", a.listMembers), a.setCmd())
 	for _, action := range []string{"add", "remove"} {
-		parent.AddCommand(&cobra.Command{Use: action + " <email-or-id>", Short: action + " a team member", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-			ctx := cmd.Context()
-			target := args[0]
-			var err error
-			if action == "add" {
-				addr, e := mail.ParseAddress(target)
-				if e != nil || addr.Address != target {
-					return errors.New("expected a single email address")
-				}
-				err = a.api.Invite(ctx, a.cred.Access, target)
-			} else {
-				rows, e := a.api.Budgets(ctx, a.cred.Access)
-				if e != nil {
-					return e
-				}
-				m, e := member(rows, target)
-				if e != nil {
-					return e
-				}
-				if m.Member == "" || m.Member == a.cred.Identity.Member || strings.EqualFold(m.Role, "owner") {
-					return errors.New("cannot remove self, owner or pending invitation")
-				}
-				err = a.api.Remove(ctx, a.cred.Access, m.Member)
-			}
-			switch b.Status(err) {
-			case 401, 403, 404, 405, 501:
-				return exit{1, "not completed: open https://novita.ai/settings/team and use Invite or Remove in the company team"}
-			}
-			if err == nil {
-				a.print("%s request accepted\n", action)
-			}
-			return err
-		}})
+		cmd := &cobra.Command{Use: action + " <email-or-id>", Short: action + " a team member", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+			return a.changeMember(cmd.Context(), action, args[0])
+		}}
+		cmd.Flags().StringVar(&a.session, "session", "", "Console session; use - for stdin or set NVI_SESSION_TOKEN")
+		parent.AddCommand(cmd)
 	}
 	return parent
+}
+
+func (a *app) changeMember(ctx context.Context, action, target string) error {
+	access := a.cred.Access
+	if a.session != "" {
+		access = a.session
+	}
+	var invite string
+	var err error
+	if action == "add" {
+		addr, e := mail.ParseAddress(target)
+		if e != nil || addr.Address != target {
+			return errors.New("expected a single email address")
+		}
+		invite, err = a.api.Invite(ctx, access, target)
+	} else {
+		list := a.api.Budgets
+		if a.session != "" {
+			list = a.api.SessionBudgets
+		}
+		rows, e := list(ctx, access)
+		if e != nil {
+			return e
+		}
+		m, e := member(rows, target)
+		if e != nil {
+			return e
+		}
+		if m.Member == "" || m.Member == a.cred.Identity.Member || strings.EqualFold(m.Role, "owner") {
+			return errors.New("cannot remove self, owner or pending invitation")
+		}
+		err = a.api.Remove(ctx, access, m.Member)
+	}
+	switch b.Status(err) {
+	case 401, 403, 404, 405, 501:
+		return exit{1, "not completed: use an administrator Console session or open https://novita.ai/settings/team and use Invite or Remove in the company team"}
+	}
+	if err != nil {
+		return err
+	}
+	if action == "add" {
+		if a.json {
+			return a.show(map[string]string{"email": target, "invite_url": invite})
+		}
+		a.print("Invitation for %s (share privately):\n%s\n", target, invite)
+	} else if a.json {
+		return a.show(map[string]string{"status": "removed"})
+	} else {
+		a.print("remove request accepted\n")
+	}
+	return nil
 }
 
 func (a *app) setCmd() *cobra.Command {
