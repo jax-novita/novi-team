@@ -1,0 +1,109 @@
+package novita_v1
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"strconv"
+	"time"
+
+	b "github.com/jax-novita/nvi/internal/backend"
+)
+
+// Protobuf int64 fields can arrive as JSON numbers or decimal strings.
+type integer int64
+
+func (v *integer) UnmarshalJSON(raw []byte) error {
+	var n json.Number
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return err
+	}
+	i, err := n.Int64()
+	*v = integer(i)
+	return err
+}
+
+func (c *Client) Budgets(ctx context.Context, access string) ([]b.Budget, error) {
+	var reply struct {
+		Budgets []struct {
+			Member                     string `json:"member_id"`
+			Email, Role, Status, Cycle string
+			Type                       string  `json:"budget_type"`
+			Limit                      integer `json:"budget_limit"`
+			Used, Remaining            integer
+		}
+	}
+	if err := c.get(ctx, "/openapi/v1/user/team/budget-list", access, &reply); err != nil {
+		return nil, err
+	}
+	rows := make([]b.Budget, 0, len(reply.Budgets))
+	for _, v := range reply.Budgets {
+		rows = append(rows, b.Budget{Member: v.Member, Email: v.Email, Role: v.Role, Status: v.Status, Cycle: v.Cycle, Type: v.Type, Limit: int64(v.Limit), Used: int64(v.Used), Remaining: int64(v.Remaining)})
+	}
+	return rows, nil
+}
+
+func (c *Client) Balance(ctx context.Context, access string) (int64, error) {
+	var reply struct {
+		Total        *integer `json:"total_balance"`
+		TotalBalance *integer
+	}
+	if err := c.get(ctx, "/openapi/v1/billing/balance/total", access, &reply); err != nil {
+		return 0, err
+	}
+	if reply.Total == nil {
+		reply.Total = reply.TotalBalance
+	}
+	if reply.Total == nil {
+		return 0, errors.New("missing team balance")
+	}
+	return int64(*reply.Total), nil
+}
+
+func (c *Client) Bills(ctx context.Context, access string, start, end time.Time) ([]b.Bill, error) {
+	q := url.Values{"category": {"llm"}, "cycleType": {"Day"}, "startTime": {strconv.FormatInt(start.Unix(), 10)}, "endTime": {strconv.FormatInt(end.Unix(), 10)}}
+	var reply struct {
+		Bills []struct {
+			MemberID, OwnerID, ProductName string
+			BillNum0, BillNum1, PayAmount  integer
+		}
+	}
+	if err := c.get(ctx, "/openapi/v1/billing/apikey/bill/list?"+q.Encode(), access, &reply); err != nil {
+		return nil, err
+	}
+	rows := make([]b.Bill, 0, len(reply.Bills))
+	for _, v := range reply.Bills {
+		rows = append(rows, b.Bill{Member: v.MemberID, Key: v.OwnerID, Model: v.ProductName, Input: int64(v.BillNum0), Output: int64(v.BillNum1), Cost: int64(v.PayAmount)})
+	}
+	return rows, nil
+}
+
+func (c *Client) SetBudget(ctx context.Context, access string, budget b.Budget) error {
+	payload := map[string]any{"member_id": budget.Member, "budget_type": budget.Type, "budget_limit": budget.Limit, "cycle": budget.Cycle}
+	_, err := c.request(ctx, "PUT", c.api+"/openapi/v1/user/team/member-budget", access, payload, nil)
+	return err
+}
+
+func (c *Client) SetModels(ctx context.Context, access, keyID string, models []string) error {
+	if !safeID.MatchString(keyID) {
+		return errors.New("expected key string ID, not an API key")
+	}
+	var allowed []map[string]string
+	for _, id := range models {
+		allowed = append(allowed, map[string]string{"type": "llm", "id": id})
+	}
+	payload := map[string]any{"policy": map[string]any{"schemaVersion": 1, "mode": "selected", "productScope": "model_api", "allowedModels": allowed, "excludedModels": []any{}}}
+	_, err := c.request(ctx, "PUT", c.api+"/openapi/v2/user/key/"+keyID+"/model-access-policy", access, payload, nil)
+	return err
+}
+
+func (c *Client) Invite(ctx context.Context, access, email string) error {
+	_, err := c.request(ctx, "POST", c.console+"/v1/user/team/batch-invite-by-email", access, map[string]any{"emails": []string{email}, "role": "developer"}, nil)
+	return err
+}
+
+func (c *Client) Remove(ctx context.Context, access, member string) error {
+	_, err := c.request(ctx, "POST", c.console+"/v1/user/team/remove-member", access, map[string]string{"member_id": member}, nil)
+	return err
+}

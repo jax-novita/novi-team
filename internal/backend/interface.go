@@ -1,0 +1,101 @@
+// Package backend defines the gateway contract. Transport, routes and response
+// envelopes are private to each implementation.
+package backend
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+type Identity struct {
+	Team   string `json:"team_id"`
+	Member string `json:"member_id"`
+	Email  string `json:"email"`
+	Role   string `json:"role"`
+	KeyID  string `json:"key_id,omitempty"`
+}
+
+type Token struct {
+	Access  string    `json:"access_token"`
+	Refresh string    `json:"refresh_token,omitempty"`
+	Scope   string    `json:"scope,omitempty"`
+	Expires time.Time `json:"expires_at"`
+}
+
+type Model struct {
+	ID      string `json:"id"`
+	Context int    `json:"context_size"`
+	Input   int64  `json:"input_token_price_per_m"`
+	Output  int64  `json:"output_token_price_per_m"`
+}
+
+type Budget struct {
+	Member    string `json:"member_id"`
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+	Status    string `json:"status"`
+	Type      string `json:"budget_type"`
+	Cycle     string `json:"cycle"`
+	Limit     int64  `json:"budget_limit"`
+	Used      int64  `json:"used"`
+	Remaining int64  `json:"remaining"`
+}
+
+type Bill struct {
+	Member, Key, Model  string
+	Input, Output, Cost int64
+}
+
+type Result struct {
+	Model      string `json:"model"`
+	Status     string `json:"status"`
+	HTTP       int    `json:"http_status"`
+	Category   string `json:"category"`
+	Hint       string `json:"hint"`
+	RetryAfter int    `json:"retry_after_s,omitempty"`
+	RequestID  string `json:"request_id,omitempty"`
+	Latency    int64  `json:"latency_ms"`
+}
+
+type Failure struct {
+	Status     int
+	Reason     string
+	RetryAfter int
+	RequestID  string
+}
+
+func (e *Failure) Error() string { return fmt.Sprintf("gateway: HTTP %d (%s)", e.Status, e.Reason) }
+
+func Status(err error) int {
+	var f *Failure
+	if errors.As(err, &f) {
+		return f.Status
+	}
+	return 0
+}
+
+var ErrInvalidGrant = errors.New("refresh grant expired; run nvi login")
+var ErrIdentity = errors.New("unexpected or missing team/member identity; select the company team and run nvi login")
+
+type AuthProvider interface {
+	AuthorizeURL() string
+	Exchange(ctx context.Context, clientID, secret, code, redirect, verifier string) (Token, error)
+	Renew(ctx context.Context, clientID, secret, refresh string) (Token, error)
+	CreateKey(ctx context.Context, session, team string) (string, Identity, error)
+	Who(ctx context.Context, access string) (Identity, error)
+}
+
+type GatewayBackend interface {
+	AuthProvider
+	Models(context.Context, string) ([]Model, error)
+	Probe(ctx context.Context, access, model string) Result
+	Budgets(context.Context, string) ([]Budget, error)
+	Balance(context.Context, string) (int64, error)
+	Bills(ctx context.Context, access string, start, end time.Time) ([]Bill, error)
+	SetBudget(context.Context, string, Budget) error
+	SetModels(ctx context.Context, access, keyID string, models []string) error
+	Invite(ctx context.Context, access, email string) error
+	Remove(ctx context.Context, access, member string) error
+}

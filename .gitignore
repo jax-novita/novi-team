@@ -1,0 +1,6 @@
+/dist/
+/nvi
+/nvi.exe
+*.test
+*.out
+/.nvi/
