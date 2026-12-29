@@ -10,6 +10,21 @@
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     try {
         $source = $env:NVI_RELEASE_URL
+        if (-not $source) {
+            $version = $env:NVI_VERSION
+            if ($version -and $version -notmatch '^[A-Za-z0-9][A-Za-z0-9.+_-]*$') { throw 'Invalid release tag' }
+            $authenticated = $false
+            if (Get-Command gh -ErrorAction SilentlyContinue) {
+                try {
+                    & gh auth status --hostname github.com *> $null
+                    $authenticated = $LASTEXITCODE -eq 0
+                } catch { $authenticated = $false }
+            }
+            if (-not $authenticated) {
+                $source = 'https://github.com/jax-novita/nvi/releases/latest/download'
+                if ($version) { $source = "https://github.com/jax-novita/nvi/releases/download/$version" }
+            }
+        }
         if ($source) {
             $base = [Uri]($source.TrimEnd('/') + '/')
             if ($base.Scheme -ne 'https' -and -not ($base.Scheme -eq 'http' -and $base.IsLoopback) -and -not ($base.IsFile -and -not $base.IsUnc)) { throw 'Expected HTTPS or a local source' }

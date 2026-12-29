@@ -16,16 +16,33 @@ dest=${NVI_INSTALL_DIR:-"$HOME/.local/bin"}
 mkdir -p "$dest"
 stage=$(mktemp -d "$dest/.nvi-install.XXXXXXXX")
 trap 'rm -f "$stage/$asset" "$stage/SHA256SUMS"; rmdir "$stage"' EXIT
-if [ -n "${NVI_RELEASE_URL:-}" ]; then
-  base=${NVI_RELEASE_URL%/}
-  case "$base" in https://*|http://127.0.0.1:*|http://localhost:*|file:///*) ;; *) echo 'Expected HTTPS, loopback or local file source' >&2; exit 1;; esac
+base=${NVI_RELEASE_URL:-}
+version=${NVI_VERSION:-}
+if [ -z "$base" ]; then
+  case "$version" in -*|*[!A-Za-z0-9.+_-]*) echo 'Invalid release tag' >&2; exit 1;; esac
+  if ! command -v gh >/dev/null 2>&1 || ! gh auth status --hostname github.com >/dev/null 2>&1; then
+    base=https://github.com/jax-novita/nvi/releases/latest/download
+    if [ -n "$version" ]; then base="https://github.com/jax-novita/nvi/releases/download/$version"; fi
+  fi
+fi
+if [ -n "$base" ]; then
+  base=${base%/}
+  case "$base" in
+    https://*|file:///*) ;;
+    http://127.0.0.1:*|http://localhost:*)
+      port=${base#http://*:}
+      case "${port%%/*}" in ''|*[!0-9]*) echo 'Invalid loopback port' >&2; exit 1;; esac ;;
+    *) echo 'Expected HTTPS, loopback or local file source' >&2; exit 1;;
+  esac
   for item in SHA256SUMS "$asset"; do
-    curl -fsSL --proto-redir '=https' "$base/$item" -o "$stage/$item"
+    if ! curl -fsSL --proto-redir '=https' "$base/$item" -o "$stage/$item"; then
+      echo 'Download failed. Check the public release URL or use authenticated gh for a private release.' >&2
+      exit 1
+    fi
   done
 else
-  # The default GitHub repository is private. Reuse gh's authenticated release downloader.
   set -- release download --repo jax-novita/nvi --dir "$stage" --pattern SHA256SUMS --pattern "$asset"
-  if [ -n "${NVI_VERSION:-}" ]; then set -- "$@" "$NVI_VERSION"; fi
+  if [ -n "$version" ]; then set -- "$@" "$version"; fi
   gh "$@"
 fi
 expected=$(awk -v name="$asset" 'NF==2 && ($2==name || $2=="*"name) {print $1}' "$stage/SHA256SUMS")

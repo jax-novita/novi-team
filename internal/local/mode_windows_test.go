@@ -1,8 +1,10 @@
 package local
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -52,8 +54,8 @@ func TestSharingViolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = Read(path); err == nil {
-		t.Error("shared a locked file")
+	if _, err = Read(path); !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		t.Errorf("wanted a sharing violation, got %v", err)
 	}
 	if err = Write(path, []byte("unexpected")); err == nil {
 		t.Error("replaced a locked file")
@@ -64,5 +66,35 @@ func TestSharingViolation(t *testing.T) {
 	raw, err := Read(path)
 	if err != nil || string(raw) != "original" {
 		t.Fatal("atomic write damaged original")
+	}
+}
+
+func TestSharedReadAndRotation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	if err := Write(path, []byte("before")); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := openRead(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reader.Close() })
+	if _, err := Read(path); err != nil {
+		t.Fatal("parallel read failed:", err)
+	}
+	// Release the reader during rotation, as a concurrent CLI would.
+	closed := make(chan error, 1)
+	time.AfterFunc(35*time.Millisecond, func() { closed <- reader.Close() })
+	if err := Write(path, []byte("after")); err != nil {
+		t.Fatal("rotation failed:", err)
+	}
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if data, err := Read(path); err != nil || string(data) != "after" {
+		t.Fatal("rotation not visible")
+	}
+	if _, err := openRead("bad\x00name"); err == nil {
+		t.Fatal("invalid name accepted")
 	}
 }

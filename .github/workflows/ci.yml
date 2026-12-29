@@ -15,3 +15,35 @@ jobs:
       - run: sh scripts/build.sh
       - name: Install from local artifacts
         run: NVI_RELEASE_URL="file://$PWD/dist" sh scripts/install.sh
+      - name: Exercise the installed CLI against the loopback gateway
+        run: NVI_TEST_BINARY="$HOME/.local/bin/nvi" go test -count=1 -run Binary ./internal/cli
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Verify Windows file sharing, ACLs and the full suite
+        shell: pwsh
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test -race -count=3 ./...
+      - name: Install a local release and exercise the installed CLI
+        shell: pwsh
+        run: |
+          $dist = New-Item -ItemType Directory -Path dist
+          $name = 'nvi-windows-amd64.exe'
+          $binary = Join-Path $dist.FullName $name
+          go build -o $binary ./cmd/nvi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $sha = (Get-FileHash $binary -Algorithm SHA256).Hash
+          "$sha  $name" | Set-Content -Encoding ascii dist/SHA256SUMS
+          $env:NVI_RELEASE_URL = ([Uri]($dist.FullName + '/')).AbsoluteUri
+          $env:NVI_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'nvi install'
+          ./scripts/install.ps1
+          $env:NVI_TEST_BINARY = Join-Path $env:NVI_INSTALL_DIR 'nvi.exe'
+          if ((Get-FileHash $env:NVI_TEST_BINARY).Hash -ne $sha) { throw 'wrong installed binary' }
+          go test -count=1 -v -run Binary ./internal/cli

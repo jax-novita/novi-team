@@ -104,6 +104,10 @@ func (a *app) listMembers(ctx context.Context) error {
 	return nil
 }
 
+func isAdmin(role string) bool {
+	return strings.EqualFold(role, "owner") || strings.EqualFold(role, "admin")
+}
+
 func (a *app) memberCmd() *cobra.Command {
 	parent := &cobra.Command{Use: "member", Short: "Manage company members and budgets", PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		if err := a.prepare(cmd, args); err != nil {
@@ -112,8 +116,7 @@ func (a *app) memberCmd() *cobra.Command {
 		if cmd.Flags().Changed("models") && a.cred.Method == "oauth" {
 			return exit{1, "unsupported: OAuth temporary keys cannot have model policies"}
 		}
-		role := a.cred.Identity.Role
-		if role != "owner" && role != "admin" {
+		if !isAdmin(a.cred.Identity.Role) {
 			return exit{1, "403: team owner or admin required"}
 		}
 		return nil
@@ -139,7 +142,7 @@ func (a *app) memberCmd() *cobra.Command {
 				if e != nil {
 					return e
 				}
-				if m.Member == "" || m.Member == a.cred.Identity.Member || m.Role == "owner" {
+				if m.Member == "" || m.Member == a.cred.Identity.Member || strings.EqualFold(m.Role, "owner") {
 					return errors.New("cannot remove self, owner or pending invitation")
 				}
 				err = a.api.Remove(ctx, a.cred.Access, m.Member)
@@ -226,7 +229,7 @@ func (a *app) setCmd() *cobra.Command {
 		}
 		rows, err = a.api.Budgets(ctx, a.cred.Access)
 		got, lookup := member(rows, m.Member)
-		if err != nil || lookup != nil || got.Limit != change.Limit || got.Type != change.Type || got.Cycle != change.Cycle {
+		if err != nil || lookup != nil || got.Limit != change.Limit || got.Type != change.Type || (change.Type == "Recurring" && got.Cycle != change.Cycle) {
 			return exit{1, "budget update unverified; check nvi member ls before retrying"}
 		}
 		if a.json {

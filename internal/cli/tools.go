@@ -134,46 +134,6 @@ func (a *app) doctorCmd() *cobra.Command {
 	return cmd
 }
 
-func (a *app) setupCmd() *cobra.Command {
-	var uninstall bool
-	var model string
-	cmd := &cobra.Command{Use: "setup <codex|claude>", Short: "Configure a client or undo managed changes", Args: cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs), ValidArgs: []string{"codex", "claude"}}
-	cmd.Flags().BoolVar(&uninstall, "uninstall", false, "restore personal settings")
-	cmd.Flags().StringVar(&model, "model", "", "preferred catalog model")
-	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if !uninstall {
-			items, err := a.api.Models(cmd.Context(), a.cred.Access)
-			if err != nil {
-				return err
-			}
-			if model == "" {
-				model = choose(items, false)[0]
-			}
-			exists := false
-			for _, item := range items {
-				if item.ID == model {
-					exists = true
-					break
-				}
-			}
-			if !exists {
-				return errors.New("model not in gateway catalog")
-			}
-		}
-		config := setup.Config{Home: a.home, Client: args[0], Gateway: a.gateway, Token: a.cred.Access, Model: model}
-		if err := config.Apply(cmd.Context(), uninstall); err != nil {
-			return err
-		}
-		if uninstall {
-			a.print("%s: nvi settings removed\n", args[0])
-		} else {
-			a.print("%s: configured %s; restart the client. Re-run setup after credential changes.\n", args[0], model)
-		}
-		return nil
-	}
-	return cmd
-}
-
 func (a *app) runCmd() *cobra.Command {
 	return &cobra.Command{Use: "run -- <command> [args...]", Short: "Inject credentials into one child process", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		child := exec.CommandContext(cmd.Context(), args[0], args[1:]...)

@@ -1,72 +1,45 @@
-# nvi — Novita enterprise CLI
+# nvi — Novita for your team
 
-A direct client for the existing Novita gateway. No relay, daemon, cookie extraction or web API-key copy step. State belongs to ~/.nvi/ only; nvi never reads or migrates Novita Connect's novi profile. Go 1.23+.
+## Administrator · start with your agent
 
-## Install in one command
+Give your agent [AGENTS.md](AGENTS.md), your company Team ID, approved download URL, invitees and budgets. Authorize your own account once in the browser. The agent verifies your role, invites colleagues, applies budgets to active members and returns `nvi handoff` instructions. No shared API key.
 
-The repository is private. After the first release, use an already authenticated GitHub CLI with read access. Run from a trusted terminal. macOS and Linux:
+Use `nvi handoff --release-url https://downloads.example.org/nvi` with your **actual** public HTTPS directory containing both installers, five binaries and SHA256SUMS. Without the flag the command points to GitHub's latest public release. A private or unpublished release is not accessible anonymously. A signed-in maintainer can instead run `gh release download --repo jax-novita/nvi --pattern install.sh --output - | sh` or `gh release download --repo jax-novita/nvi --pattern install.ps1 --output - | Out-String | Invoke-Expression`.
 
-```sh
-gh release download --repo jax-novita/nvi --pattern install.sh --output - | sh
-```
+## Colleague · three commands
 
-Windows x64, PowerShell:
+Accept the invitation first. Use your administrator's handoff in one terminal. It fills in your installation source, Team ID, gateway and public client ID. No agent is required. Example for a **published public release**:
 
-```powershell
-gh release download --repo jax-novita/nvi --pattern install.ps1 --output - | Out-String | Invoke-Expression
-```
+1. Install — choose one:
 
-Alternatively, serve the script, five binaries and SHA256SUMS from the same approved HTTPS release directory. With NVI_RELEASE_URL set in the environment, run `curl -fsSL "$NVI_RELEASE_URL/install.sh" | sh` or `Invoke-RestMethod "$env:NVI_RELEASE_URL/install.ps1" | Invoke-Expression`. The same variable accepts a local file URL or loopback HTTP for offline verification. Override the default ~/.local/bin with NVI_INSTALL_DIR, or pin a GitHub release tag via NVI_VERSION. Add the directory to PATH, then run `nvi --version`. Checksums are verified before installation; use a trusted source for the checksum file itself.
+   **macOS / Linux**
 
-## First three minutes
+   ```sh
+   curl -fsSL https://github.com/jax-novita/nvi/releases/latest/download/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
+   ```
 
-1. Accept your invitation. Sign in with Google, select the company team and set NVI_TEAM_ID to the company team ID supplied by your admin. Pass it explicitly with `--team` instead if preferred. Without a pin, the CLI checks for a nonempty team, member and role but cannot distinguish your intended employer from another team.
-2. Run `nvi login` when your admin has provided NVI_CLIENT_ID. Approve in the browser. The default callback is http://127.0.0.1:47891/callback; use `--port` only with another registered callback. `--no-browser` prints the authorization URL. The timeout defaults to 120s. Public OAuth compatibility on the legacy gateway is **not yet verified**. PKCE is enabled by default; no credentials are embedded. A legacy client must be explicitly provisioned with NVI_CLIENT_SECRET, including on refresh, before opting out with `--pkce=false`. Never distribute a shared secret with the binary.
-3. If OAuth is not provisioned, supply an authorized Console session via NVI_SESSION_TOKEN or pipe it to `nvi login --token -`. This checks the selected team, creates **one new member key** using the signed-in session and verifies its identity before saving. It does not read browser cookies. Re-running this method creates another key. On an uncertain failure, check Key Management before retrying. An existing key can be provided to `nvi login --api-key -` on stdin, or via NVI_API_KEY and `nvi login --method key` in CI. Avoid literal credentials in shell history or argv. Remove temporary login environment variables afterwards.
+   **Windows PowerShell**
 
-```sh
-nvi whoami --json
-nvi models
-nvi doctor                  # billable: 2–3 models, one output token requested each
-nvi setup codex --model MODEL_ID
-nvi setup claude --model MODEL_ID
-```
+   ```powershell
+   irm https://github.com/jax-novita/nvi/releases/latest/download/install.ps1 | iex; $env:Path="$HOME\.local\bin;$env:Path"
+   ```
 
-Select models from the catalog that actually support Responses (Codex) or Anthropic Messages (Claude Code). Without --model the first preferred catalog model is used; listing is not a guarantee of protocol access. Restart clients after configuration. `doctor --model ID` tests one; `doctor --all` opts into a billable probe of every model. A 400 is a skipped incompatible probe. Exit codes: 0 complete without failures, 1 gateway or probe failure, 2 expired or wrong identity, 3 arguments/local configuration. Environment warnings print only names. Use `--json` or `--debug` for diagnostics.
+2. Sign in: `nvi login --team TEAM_ID --client-id PUBLIC_CLIENT_ID`. Choose your company team in the browser. If OAuth is unavailable, your own authorized Console session must be provisioned locally (NVI_SESSION_TOKEN); then use `nvi login --team TEAM_ID` instead. It creates a member key automatically.
+3. Run `nvi setup`, then restart Codex and Claude Code. This detects installed clients and runs **one small billable probe** before writing. No client yet? Follow the printed install instruction and rerun setup. Target one explicitly with `nvi setup codex --model MODEL_ID` or `nvi setup claude`.
 
-## Private state and rollback
-
-Credentials are plaintext in ~/.nvi/credentials.json (0600 on Unix; a protected current-user ACL on Windows). Setup writes a direct Responses provider in ~/.codex/config.toml without changing auth.json, or scoped env entries in ~/.claude/settings.json. Original bytes, which can contain personal secrets, are private in ~/.nvi/backups/. Journals contain hashes rather than tokens. Never publish these files. To restore, use `nvi setup codex --uninstall` or `nvi setup claude --uninstall`. Unedited files return byte-for-byte; later user changes are preserved. A conflicting user value is kept and reported. Damaged config or missing original backup stops the operation rather than overwriting data.
-
-`nvi run -- COMMAND [ARGS...]` provides OPENAI_API_KEY, OPENAI_BASE_URL, ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL to that child only. Use a trusted command that reads these variables. CLI access tokens refresh under a process lock; `nvi refresh` rotates explicitly. Neither running processes nor plaintext settings update automatically: rerun setup after credential rotation and restart long-running clients. Uninstall both integrations **before** `nvi logout`. Logout removes local login state, not a server key or a configured client. Have an admin revoke keys in Console for offboarding.
-
-## Usage and administrators
-
-```sh
-nvi quota --json
-nvi usage today
-nvi usage 7d --by model --csv
-nvi usage 30d --by key --json
-nvi member ls --json
-nvi member add developer@example.invalid
-nvi member set MEMBER_ID --budget-usd 10.50 --cycle monthly
-nvi member set MEMBER_ID --budget-usd 1.00 --cycle one-time
-nvi member set MEMBER_ID --cycle unlimited
-nvi member set KEY_STRING_ID --models MODEL_A,MODEL_B
-nvi member remove MEMBER_ID
-```
-
-Usage covers UTC calendar days through now, scoped to the current member, not team totals. Unattributed rows must match the current key ID. LLM input/output use billNum0/1; paid USD uses payAmount/10000. Expect 10–15 minutes of posting lag. Budget JSON uses 10,000 units/USD and unlimited is a type, not a zero allowance. Minimum finite budget is $1.00, exact cents only. Updates are read back. Charging is asynchronous; checks may fail open and revocation may be cached. Model policies target regular key IDs, not OAuth temporary keys. No concurrency flag. If the current credential cannot invite/remove members, use https://novita.ai/settings/team and verify manually. An instruction to use Console is not a successful mutation.
+Credentials and backups in ~/.nvi/ and managed settings in ~/.codex/config.toml or ~/.claude/settings.json are private plaintext (0600 or a Windows user-only ACL). Never share them. `nvi run -- COMMAND` injects credentials into a child process instead. After token rotation, rerun setup and restart clients. Undo with `nvi setup --uninstall`, then `nvi logout`. This does not revoke server keys. Use `nvi quota`, `nvi usage 7d` and `nvi --help` for details.
 
 ## Offline development and QA
 
+Go 1.23+ and a race-compatible C compiler (e.g. LLVM-MinGW on Windows). All tests use loopback fixtures and temporary profiles. From a clean checkout:
+
 ```sh
+go mod verify
 go vet ./...
-go test -race -count=3 -coverprofile=coverage.out ./...
-go tool cover -func=coverage.out
-sh scripts/build.sh 0.1.0-dev
+sh scripts/build.sh 0.2.0-dev
 NVI_RELEASE_URL="file://$PWD/dist" NVI_INSTALL_DIR="$PWD/dist/installed" sh scripts/install.sh
-NVI_TEST_BINARY="$PWD/dist/installed/nvi" go test -count=1 -v ./internal/cli -run TestBinarySmoke
+NVI_TEST_BINARY="$PWD/dist/installed/nvi" go test -race -count=3 -v -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
 ```
 
-Windows requires a compatible C compiler for race detection; use CC=clang with LLVM-MinGW. Run build.sh under Git Bash; use the Windows executable path in NVI_TEST_BINARY. All test identities are synthetic. TestBinarySmoke uses an isolated HOME and a loopback httptest gateway. The mockserver package supports per-model errors, numbered HTTP faults, disconnects, delayed responses, rotating grants, budget exhaustion and revocation. Integration tests set NVI_GATEWAY to its URL. `--gateway` overrides NVI_GATEWAY at login and binds credentials to the selected origin. No test needs production. A v* tag triggers the release workflow; building locally does not publish.
+On Windows, run the build in Git Bash and use the absolute installed nvi.exe path for NVI_TEST_BINARY. See [Windows CI](.github/workflows/ci.yml) for PowerShell. NVI_RELEASE_URL takes priority over authenticated gh and anonymous GitHub HTTPS; NVI_VERSION pins a release tag when no URL is set. Every installer checks SHA256SUMS before replacement. Custom gateways accept HTTPS or loopback HTTP. Do not use production for automated tests.

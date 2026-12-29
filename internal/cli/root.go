@@ -103,7 +103,16 @@ func (a *app) root(version string) *cobra.Command {
 	flags.BoolVarP(&a.debug, "debug", "v", false, "diagnostic command names only")
 	root.PersistentPreRunE = a.prepare
 	root.SetFlagErrorFunc(func(_ *cobra.Command, _ error) error { return errors.New("invalid option; see nvi --help") })
-	root.AddCommand(a.loginCmd(), simple("logout", "Clear local credentials", func(ctx context.Context) error { return a.store.Logout(ctx) }), simple("refresh", "Rotate OAuth credentials", a.refresh), simple("whoami", "Show verified membership", func(context.Context) error { return a.who() }), simple("models", "List models and prices", a.models), a.doctorCmd(), a.setupCmd(), a.runCmd(), simple("quota", "Show personal budget and team balance", a.quota), a.usageCmd(), a.memberCmd())
+	root.AddCommand(
+		a.loginCmd(),
+		simple("logout", "Clear local credentials", func(ctx context.Context) error { return a.store.Logout(ctx) }),
+		simple("refresh", "Rotate OAuth credentials", a.refresh),
+		simple("whoami", "Show verified membership", func(context.Context) error { return a.who() }),
+		simple("models", "List models and prices", a.models),
+		a.doctorCmd(), a.setupCmd(), a.handoffCmd(), a.runCmd(),
+		simple("quota", "Show personal budget and team balance", a.quota),
+		a.usageCmd(), a.memberCmd(),
+	)
 	return root
 }
 

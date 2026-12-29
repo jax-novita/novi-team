@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -162,9 +163,11 @@ func TestSymlink(t *testing.T) {
 	if err := os.Rename(c.path(), target); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(target, c.path()); err != nil && runtime.GOOS == "windows" {
-		t.Skip("symlink permission")
-	} else if err != nil {
+	if err := os.Symlink(target, c.path()); err != nil {
+		const privilegeNotHeld = syscall.Errno(1314) // Windows ERROR_PRIVILEGE_NOT_HELD
+		if runtime.GOOS == "windows" && (errors.Is(err, privilegeNotHeld) || errors.Is(err, os.ErrPermission)) {
+			t.Skipf("Windows symlink privilege unavailable: %v", err)
+		}
 		t.Fatal(err)
 	}
 	apply(t, c, false)

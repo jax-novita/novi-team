@@ -17,9 +17,8 @@ func Lock(ctx context.Context, dir, name string) (func(), error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	// A browser login may hold the same lock while waiting for the user.
-	// Other processes should fail promptly instead of hanging indefinitely.
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	// Allow both the token exchange and subsequent identity check (20s each).
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	file := flock.New(filepath.Join(dir, name+".lock"))
 	ok, err := file.TryLockContext(ctx, 50*time.Millisecond)
@@ -52,7 +51,7 @@ func Write(path string, data []byte) error {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	return replace(f.Name(), path)
 }
 
 // Read accepts only the private regular files used for nvi state. Never
@@ -68,7 +67,7 @@ func Read(path string) ([]byte, error) {
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		return nil, errors.New("expected mode 0600")
 	}
-	f, err := os.Open(path)
+	f, err := openRead(path)
 	if err != nil {
 		return nil, err
 	}

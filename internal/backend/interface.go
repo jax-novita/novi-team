@@ -25,10 +25,11 @@ type Token struct {
 }
 
 type Model struct {
-	ID      string `json:"id"`
-	Context int    `json:"context_size"`
-	Input   int64  `json:"input_token_price_per_m"`
-	Output  int64  `json:"output_token_price_per_m"`
+	Endpoints []string `json:"endpoints,omitempty"`
+	ID        string   `json:"id"`
+	Context   int      `json:"context_size"`
+	Input     int64    `json:"input_token_price_per_m"`
+	Output    int64    `json:"output_token_price_per_m"`
 }
 
 type Budget struct {
