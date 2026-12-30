@@ -1,39 +1,54 @@
 # novi-team — Novita for your team
 
+**Choose one install path.** This checkout builds `novi-team`. The [v0.2.0 release](https://github.com/jax-novita/novi-team/releases/tag/v0.2.0) installs `nvi`. Merging the rename does not update GitHub's latest download. See the [roadmap](ROADMAP.md) for the release transition, pilot and known limitations.
+
+## Join your team
+
+Open your invitation, sign in with your company Google account and click **Join Team**. Accept the terms on first sign-in. Use your administrator's Team ID, not your personal team. You do not need to create a team, copy an API key or find a session cookie.
+
+### novi-team from this checkout or a verified distribution
+
+1. **Install.** From this checkout, run `go install ./cmd/novi-team` with Go 1.23+ and your Go bin directory on PATH. Alternatively, use your administrator's installer for a release with `novi-team-*` assets. Check that `novi-team --version` prints `novi-team version` before continuing.
+2. **Sign in.** Run `novi-team login --team TEAM_ID`. Choose your company team and click **Authorize**. A mismatch leaves your previous login untouched.
+3. **Connect.** Run `novi-team setup` and restart the configured clients. Automatic setup makes one small billable connectivity check before writing. If no client is detected, follow the install hint and run setup again.
+
+The authorization page currently says **Novita Sandbox CLI**. If your browser does not open, add `--no-browser` to the login command and open the printed URL on the same machine. Do not share that link. When browser access expires, repeat steps 2 and 3.
+
+### Published v0.2.0 only: nvi
+
+For the pre-rename release, use one of these installers. Both the script and the binaries are pinned to v0.2.0.
+
+**macOS / Linux**
+
+```sh
+release=https://github.com/jax-novita/novi-team/releases/download/v0.2.0
+curl -fsSL "$release/install.sh" | NVI_RELEASE_URL="$release" sh && export PATH="$HOME/.local/bin:$PATH"
+```
+
+**Windows PowerShell**
+
+```powershell
+$previousRelease = $env:NVI_RELEASE_URL
+try {
+    $env:NVI_RELEASE_URL = 'https://github.com/jax-novita/novi-team/releases/download/v0.2.0'
+    irm "$env:NVI_RELEASE_URL/install.ps1" | iex
+    $env:Path = "$HOME\.local\bin;$env:Path"
+} finally {
+    $env:NVI_RELEASE_URL = $previousRelease
+}
+```
+
+Confirm `nvi --version` reports v0.2.0. Run `nvi login --team TEAM_ID`, then `nvi setup` and restart your clients. Use `nvi`, **not** `novi-team`, for this release.
+
 ## Upgrading from nvi
 
-The command is now `novi-team`. Its installer leaves any existing `nvi` executable alone. Both commands use the same `~/.nvi` credentials, backups and setup records, `NVI_*` environment variables and `nvi` provider IDs. No migration or second login is required for a valid session. Check it with `novi-team whoami`. Logout and uninstall affect this shared state.
-
-Releases through v0.2.0 still install `nvi`. Until [the latest release](https://github.com/jax-novita/novi-team/releases/latest) includes `novi-team-*` assets, use `nvi` with those releases or run `go install ./cmd/novi-team` from this checkout with Go 1.23+ and your Go bin directory on PATH. Only distribute a `novi-team handoff` for a release that installs that command.
-
-## Join your team in three commands
-
-Open your invitation, sign in with your company Google account and click **Join Team**. First-time users accept the terms once. No need to create a team, copy an API key or find a session cookie. Use the Team ID and commands from your administrator's `novi-team handoff` in one terminal.
-
-1. Install — choose one:
-
-   **macOS / Linux**
-
-   ```sh
-   curl -fsSL https://github.com/jax-novita/novi-team/releases/latest/download/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
-   ```
-
-   **Windows PowerShell**
-
-   ```powershell
-   irm https://github.com/jax-novita/novi-team/releases/latest/download/install.ps1 | iex; $env:Path="$HOME\.local\bin;$env:Path"
-   ```
-
-2. Sign in: `novi-team login --team TEAM_ID`. Choose your **company team** in the browser and click **Authorize**. A mismatch leaves your previous login untouched.
-3. Connect: `novi-team setup`. Restart the configured clients. One small billable probe checks connectivity before writing. If none are detected, follow the install hint and run setup again.
-
-The authorization page currently says **Novita Sandbox CLI**. This uses Novita's existing server-side OAuth exchange; the app name will change with the new gateway. The browser sends a temporary credential to a one-time localhost address. When it expires, repeat login and setup. If the browser does not open, use `--no-browser` and open the printed URL on the same machine. Do not share that link.
+Installing `novi-team` leaves existing `nvi` executables alone. Both commands use the same `~/.nvi` credentials, backups and setup records, `NVI_*` environment variables and `nvi` provider IDs. No migration or second login is required for a valid session. Check it with `novi-team whoami`. Logout and uninstall affect this shared state.
 
 ## Administrator · start with your agent
 
 Give your agent [AGENTS.md](AGENTS.md), the intended team, approved download URL, invitees and budgets. Run `novi-team login`, authorize in your browser, then verify `novi-team whoami` and `novi-team member ls`. New accounts automatically have an Owner team. You can invite unregistered colleagues; set budgets **only after** they join and become Active.
 
-**Invitations and removals require a Console session**, not browser OAuth. Use [Team settings](https://novita.ai/settings/team) or let an authorized agent run `novi-team member add EMAIL --json` or `novi-team member remove MEMBER_ID` with your locally provisioned `NVI_SESSION_TOKEN` (or `--session -` for stdin). Share each `invite_url` only with its intended recipient. `novi-team handoff` generates the three commands without credentials. Use `--release-url URL` for a public HTTPS directory with the installers, binaries and SHA256SUMS instead of GitHub's latest public release.
+**Invitations and removals require a Console session**, not browser OAuth. Use [Team settings](https://novita.ai/settings/team) or let an authorized agent run `novi-team member add EMAIL --json` or `novi-team member remove MEMBER_ID` with your locally provisioned `NVI_SESSION_TOKEN` (or `--session -` for stdin). Share each `invite_url` only with its intended recipient. `handoff` generates commands without credentials but does not check the download. Use `novi-team handoff --release-url URL` with a verified HTTPS directory containing the matching installers, binaries and SHA256SUMS. Only use the default `novi-team handoff` once the latest public release installs `novi-team`. For v0.2.0, use `nvi handoff --release-url https://github.com/jax-novita/novi-team/releases/download/v0.2.0`.
 
 For a different gateway, use `novi-team login --gateway URL`. `NVI_BROWSER_CLIENT_ID` overrides the browser client. A registered `--client-id` or `NVI_CLIENT_ID` selects standard OAuth with PKCE. Existing `--method key` (`NVI_API_KEY`) and `--method token` (`NVI_SESSION_TOKEN`, creates a member key) still work. Unset credential and client ID variables for the default browser flow.
 
@@ -50,14 +65,7 @@ Setup checks PATH, common local/npm/Homebrew directories, app bundles and existi
 | `dsh` | Responses provider under `llm-pi-ai.providers.nvi` in `~/.dsh/settings.yaml` |
 | `magpie` | Adds or updates provider `nvi` via Magpie CLI. NVI_MAGPIE_BIN can point to its executable. This ID is reserved for novi-team and is removed on uninstall. |
 
-Credentials, original backups and managed files are private plaintext (0600 or a Windows user-only ACL). Never share them. Magpie manages its own storage. Undo one client with `novi-team setup CLIENT --uninstall`, or all managed clients with `novi-team setup --uninstall` before `novi-team logout`. Unchanged files are restored byte for byte; later edits are preserved. Logout does not revoke server keys. Rerun setup after credential rotation. `novi-team run -- COMMAND` injects credentials into a child process instead. If detailed `novi-team usage` returns 403, use `novi-team quota` for your remaining allowance or ask the administrator for billing details.
-
-## TODO: Canada pilot by 2027-01-04
-
-- [ ] Tester 1: independently install `novi-team`, join the company team, sign in and run setup. Complete a real task in a configured client and verify it used the team account.
-- [ ] Tester 2: independently install `novi-team` and complete the same onboarding on your own machine. Confirm that a real task ran under the team account. The setup probe alone does not count.
-- [ ] Both testers: report any blockers with the OS, CLI version, failing step and a sanitized error. The original author will help resolve them; each affected tester should retry and confirm the fix.
-- [ ] The incoming maintainer will take over maintenance, confirm both results and track any remaining issues to resolution.
+Credentials, original backups and managed files are private plaintext (0600 or a Windows user-only ACL). Never share them. Magpie manages its own storage. Undo one client with `novi-team setup CLIENT --uninstall`, or all managed clients with `novi-team setup --uninstall` before `novi-team logout`. Unchanged files are restored byte for byte; later edits are preserved. Logout does not revoke server keys. Rerun setup after credential rotation. `novi-team run -- COMMAND` injects credentials into a child process instead. If detailed `novi-team usage` returns 403, use `novi-team quota` for your remaining allowance or ask an administrator to check billing in Console. The CLI's `usage` command is personal even for administrators.
 
 ## Offline development and QA
 
