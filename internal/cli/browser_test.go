@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jax-novita/nvi/internal/auth"
-	b "github.com/jax-novita/nvi/internal/backend"
-	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	"github.com/jax-novita/novi-team/internal/auth"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	v1 "github.com/jax-novita/novi-team/internal/backend/novita_v1"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 func visitAuthorization(t *testing.T, target, gateway string) {
@@ -78,7 +78,7 @@ func TestBrowserCLI(t *testing.T) {
 	if err != nil || bytes.Contains(before, []byte("refresh_token")) {
 		t.Fatal("unwanted refresh credential")
 	}
-	if !strings.Contains(login(2, "--team", "wrong", "--method", "browser"), "nvi login --team wrong") {
+	if !strings.Contains(login(2, "--team", "wrong", "--method", "browser"), "novi-team login --team wrong") {
 		t.Fatal("no team recovery hint")
 	}
 	after, err := os.ReadFile(path)
@@ -92,7 +92,7 @@ func TestBrowserCLI(t *testing.T) {
 	checkRenew := func(args ...string) {
 		t.Helper()
 		notice := invoke(t, 2, args...)
-		if !strings.Contains(notice, "nvi login") || !strings.Contains(notice, "Authorize") {
+		if !strings.Contains(notice, "novi-team login") || !strings.Contains(notice, "Authorize") {
 			t.Fatal("no renewal guidance")
 		}
 	}
@@ -131,7 +131,7 @@ func TestDefaultBrowserHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	var h handoff
-	if json.Unmarshal(out.Bytes(), &h) != nil || h.Login != "nvi login --team "+m.Team || h.ClientID != "" || strings.Contains(out.String(), "CANARY") {
+	if json.Unmarshal(out.Bytes(), &h) != nil || h.Login != "novi-team login --team "+m.Team || h.ClientID != "" || strings.Contains(out.String(), "CANARY") {
 		t.Fatal("unsafe production handoff")
 	}
 	for _, term := range []string{"company Google", "Join Team", "terms", "Authorize", "No API key"} {

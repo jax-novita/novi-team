@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
-	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	v1 "github.com/jax-novita/novi-team/internal/backend/novita_v1"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 func TestBrowserOAuth(t *testing.T) {
@@ -61,7 +61,7 @@ func TestBrowserOAuth(t *testing.T) {
 		get(base+cb.Path+"?accessToken="+m.Access, 409)
 		return nil
 	}}
-	if _, err := store.Login(ctx, browser, "wrong"); !errors.Is(err, b.ErrIdentity) || !strings.Contains(err.Error(), "nvi login --team wrong") {
+	if _, err := store.Login(ctx, browser, "wrong"); !errors.Is(err, b.ErrIdentity) || !strings.Contains(err.Error(), "novi-team login --team wrong") {
 		t.Fatal("wrong team accepted or unclear hint")
 	}
 	if _, err := os.Stat(store.path()); !os.IsNotExist(err) {

@@ -8,11 +8,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	b "github.com/jax-novita/nvi/internal/backend"
-	"github.com/jax-novita/nvi/internal/setup"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	"github.com/jax-novita/novi-team/internal/setup"
 )
 
-const installHelp = "No Codex, Claude Code, OpenCode, Pi, dsh or Magpie detected. Install Codex (npm install -g @openai/codex) or Claude Code (npm install -g @anthropic-ai/claude-code), then run nvi setup again."
+const installHelp = "No Codex, Claude Code, OpenCode, Pi, dsh or Magpie detected. Install Codex (npm install -g @openai/codex) or Claude Code (npm install -g @anthropic-ai/claude-code), then run novi-team setup again."
 
 func setupTargets(home string, uninstall bool) ([]string, error) {
 	return setup.Targets(home, uninstall)
@@ -46,7 +46,7 @@ func (a *app) setupCmd() *cobra.Command {
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if len(targets) == 0 {
-			a.print("No nvi-managed clients to uninstall.\n")
+			a.print("No novi-team-managed clients to uninstall.\n")
 			return nil
 		}
 		ctx := cmd.Context()
@@ -74,7 +74,7 @@ func (a *app) setupCmd() *cobra.Command {
 				continue
 			}
 			if uninstall {
-				a.print("%s: nvi settings removed\n", client)
+				a.print("%s: novi-team settings removed\n", client)
 			} else if client == "magpie" {
 				a.print("magpie: configured provider nvi.\n")
 			} else {
@@ -94,7 +94,7 @@ func (a *app) setupModel(ctx context.Context, model string, targets []string, au
 	if automatic {
 		items = compatibleModels(items, targets)
 		if len(items) == 0 {
-			return "", errors.New("no shared model for the detected clients; configure each separately with nvi setup <client> --model <id>")
+			return "", errors.New("no shared model for the detected clients; configure each separately with novi-team setup <client> --model <id>")
 		}
 	}
 	if model == "" && len(items) > 0 {

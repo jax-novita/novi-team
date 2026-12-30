@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/jax-novita/nvi/internal/auth"
-	b "github.com/jax-novita/nvi/internal/backend"
-	"github.com/jax-novita/nvi/internal/redact"
-	"github.com/jax-novita/nvi/internal/setup"
+	"github.com/jax-novita/novi-team/internal/auth"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	"github.com/jax-novita/novi-team/internal/redact"
+	"github.com/jax-novita/novi-team/internal/setup"
 )
 
 func (a *app) models(ctx context.Context) error {

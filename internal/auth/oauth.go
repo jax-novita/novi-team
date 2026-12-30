@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
+	b "github.com/jax-novita/novi-team/internal/backend"
 )
 
 type OAuth2Strategy struct {
@@ -30,7 +30,7 @@ func nonce() string {
 
 func (o OAuth2Strategy) obtain(ctx context.Context, s Store, _ string) (Credentials, error) {
 	if o.ClientID == "" {
-		return Credentials{}, errors.New("set NVI_CLIENT_ID or use nvi login --token - with a Console session")
+		return Credentials{}, errors.New("set NVI_CLIENT_ID or use novi-team login --token - with a Console session")
 	}
 	if !o.PKCE && s.Secret == "" {
 		return Credentials{}, errors.New("legacy OAuth requires a configured client secret")
@@ -65,7 +65,7 @@ func (o OAuth2Strategy) obtain(ctx context.Context, s Store, _ string) (Credenti
 		}
 		select {
 		case result <- code:
-			_, _ = w.Write([]byte("Return to nvi in your terminal."))
+			_, _ = w.Write([]byte("Return to novi-team in your terminal."))
 		default:
 			http.Error(w, "already received", 409)
 		}
@@ -79,7 +79,7 @@ func (o OAuth2Strategy) obtain(ctx context.Context, s Store, _ string) (Credenti
 	var token b.Token
 	select {
 	case <-ctx.Done():
-		return Credentials{}, errors.New("authorization cancelled or timed out; retry nvi login")
+		return Credentials{}, errors.New("authorization cancelled or timed out; retry novi-team login")
 	case code := <-result:
 		if code == "" {
 			return Credentials{}, errors.New("authorization denied or incomplete")

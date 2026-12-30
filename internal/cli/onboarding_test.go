@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 const probePath = "/openai/v1/chat/completions"
@@ -114,16 +114,16 @@ func TestHandoff(t *testing.T) {
 	t.Setenv("NVI_SESSION_TOKEN", m.Session)
 	invoke(t, 0, "login", "--method", "key")
 	notice := invoke(t, 0, "handoff", "--debug")
-	if !strings.Contains(notice, publicRelease) || !strings.Contains(notice, "nvi login --team "+m.Team+" --gateway "+s.URL) || strings.Contains(notice, "--client-id") || strings.Contains(notice, "@") {
+	if !strings.Contains(notice, "https://github.com/jax-novita/novi-team/releases/latest/download/install.sh") || !strings.Contains(notice, "novi-team login --team "+m.Team+" --gateway "+s.URL) || strings.Contains(notice, "--client-id") || strings.Contains(notice, "@") {
 		t.Fatal("unexpected default handoff")
 	}
 	t.Setenv("NVI_CLIENT_ID", "public-id")
 	var h handoff
-	raw := invoke(t, 0, "handoff", "--json", "--release-url", "https://downloads.example.org/nvi/")
-	if json.Unmarshal([]byte(raw), &h) != nil || h.Team != m.Team || h.Gateway != s.URL || h.ClientID != "public-id" || !strings.Contains(h.Login, "--client-id public-id") || h.Setup != "nvi setup" {
+	raw := invoke(t, 0, "handoff", "--json", "--release-url", "https://downloads.example.org/novi-team/")
+	if json.Unmarshal([]byte(raw), &h) != nil || h.Team != m.Team || h.Gateway != s.URL || h.ClientID != "public-id" || !strings.Contains(h.Login, "--client-id public-id") || h.Setup != "novi-team setup" {
 		t.Fatal("incomplete JSON handoff")
 	}
-	if !strings.Contains(h.InstallPS, "/nvi/install.ps1") || !strings.Contains(h.InstallSH, "/nvi/install.sh") || strings.Contains(raw, "CANARY") {
+	if !strings.Contains(h.InstallPS, "/novi-team/install.ps1") || !strings.Contains(h.InstallSH, "/novi-team/install.sh") || strings.Contains(raw, "CANARY") {
 		t.Fatal("unsafe handoff")
 	}
 	for _, bad := range []string{"http://external.invalid", "https://example.org/a?sig=" + m.Secret, "https://test:password@example.org", "https://example.org/x';echo bad", "https://example.org/" + m.Key, "https://example.org/" + m.Session, "https://example.org/" + m.Refresh + "#a"} {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 // TestBinarySmoke exercises the installed executable when provided by the release checks.
@@ -31,7 +31,7 @@ func TestBinarySmoke(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v: %v %s", args, err, raw)
 		}
-		t.Logf("nvi %s\n%s", strings.Join(args, " "), raw)
+		t.Logf("novi-team %s\n%s", strings.Join(args, " "), raw)
 	}
 	run("--version")
 	run("login", "--method", "token")

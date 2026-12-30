@@ -13,10 +13,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/jax-novita/nvi/internal/auth"
-	b "github.com/jax-novita/nvi/internal/backend"
-	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
-	"github.com/jax-novita/nvi/internal/redact"
+	"github.com/jax-novita/novi-team/internal/auth"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	v1 "github.com/jax-novita/novi-team/internal/backend/novita_v1"
+	"github.com/jax-novita/novi-team/internal/redact"
 )
 
 type app struct {
@@ -54,13 +54,13 @@ func (a *app) show(data any) error {
 func Execute(ctx context.Context, args []string, out, stderr io.Writer, version string) (code int) {
 	defer func() {
 		if recover() != nil {
-			fmt.Fprintln(stderr, "nvi: internal error (sensitive details suppressed)")
+			fmt.Fprintln(stderr, "novi-team: internal error (sensitive details suppressed)")
 			code = 3
 		}
 	}()
 	home, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintln(stderr, "nvi: home directory unavailable")
+		fmt.Fprintln(stderr, "novi-team: home directory unavailable")
 		return 3
 	}
 	a := &app{home: home, out: out, stderr: stderr}
@@ -91,13 +91,13 @@ func Execute(ctx context.Context, args []string, out, stderr io.Writer, version 
 		category := map[int]string{1: "gateway", 2: "auth", 3: "local_env"}[code]
 		_ = a.show(map[string]any{"exit_code": code, "category": category, "http_status": b.Status(err), "hint": msg, "results": []b.Result{}})
 	} else if msg != "" {
-		fmt.Fprintln(stderr, "nvi:", a.clean(msg))
+		fmt.Fprintln(stderr, "novi-team:", a.clean(msg))
 	}
 	return code
 }
 
 func (a *app) root(version string) *cobra.Command {
-	root := &cobra.Command{Use: "nvi", Short: "Novita enterprise gateway CLI", Version: version, SilenceUsage: true, SilenceErrors: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "novi-team", Short: "Novita enterprise gateway CLI", Version: version, SilenceUsage: true, SilenceErrors: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	flags := root.PersistentFlags()
 	flags.StringVar(&a.gateway, "gateway", "", "gateway origin (HTTPS or loopback)")
@@ -105,7 +105,7 @@ func (a *app) root(version string) *cobra.Command {
 	flags.BoolVar(&a.json, "json", false, "structured JSON output")
 	flags.BoolVarP(&a.debug, "debug", "v", false, "diagnostic command names only")
 	root.PersistentPreRunE = a.prepare
-	root.SetFlagErrorFunc(func(_ *cobra.Command, _ error) error { return errors.New("invalid option; see nvi --help") })
+	root.SetFlagErrorFunc(func(_ *cobra.Command, _ error) error { return errors.New("invalid option; see novi-team --help") })
 	root.AddCommand(
 		a.loginCmd(),
 		simple("logout", "Clear local credentials", func(ctx context.Context) error { return a.store.Logout(ctx) }),
@@ -125,7 +125,7 @@ func simple(name, description string, run func(context.Context) error) *cobra.Co
 
 func (a *app) prepare(cmd *cobra.Command, _ []string) error {
 	if a.debug {
-		fmt.Fprintln(a.stderr, "nvi:", cmd.CommandPath())
+		fmt.Fprintln(a.stderr, "novi-team:", cmd.CommandPath())
 	}
 	uninstall, _ := cmd.Flags().GetBool("uninstall")
 	if cmd.Name() == "logout" || uninstall || cmd.Name() == "help" {

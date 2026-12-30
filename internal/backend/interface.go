@@ -77,8 +77,8 @@ func Status(err error) int {
 	return 0
 }
 
-var ErrInvalidGrant = errors.New("refresh grant expired; run nvi login")
-var ErrIdentity = errors.New("unexpected or missing team/member identity; select the company team and run nvi login")
+var ErrInvalidGrant = errors.New("refresh grant expired; run novi-team login")
+var ErrIdentity = errors.New("unexpected or missing team/member identity; select the company team and run novi-team login")
 
 type AuthProvider interface {
 	AuthorizeURL() string

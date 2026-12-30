@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jax-novita/nvi/internal/local"
+	"github.com/jax-novita/novi-team/internal/local"
 )
 
 type journal struct {

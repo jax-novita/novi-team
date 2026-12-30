@@ -11,11 +11,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
-	"github.com/jax-novita/nvi/internal/redact"
+	v1 "github.com/jax-novita/novi-team/internal/backend/novita_v1"
+	"github.com/jax-novita/novi-team/internal/redact"
 )
 
-const publicRelease = "https://github.com/jax-novita/nvi/releases/latest/download"
+const publicRelease = "https://github.com/jax-novita/novi-team/releases/latest/download"
 
 // Keep this allowlist separate from the credentials and userinfo structs.
 // A handoff is intended to be forwarded verbatim to other people.
@@ -49,7 +49,7 @@ func (a *app) handoffCmd() *cobra.Command {
 		if !isAdmin(a.cred.Identity.Role) {
 			return exit{1, "403: team owner or admin required"}
 		}
-		h := handoff{Team: a.cred.Identity.Team, Gateway: a.cred.Gateway, ClientID: a.cred.ClientID, Setup: "nvi setup"}
+		h := handoff{Team: a.cred.Identity.Team, Gateway: a.cred.Gateway, ClientID: a.cred.ClientID, Setup: "novi-team setup"}
 		if h.ClientID == "" {
 			h.ClientID = os.Getenv("NVI_CLIENT_ID")
 		}
@@ -64,7 +64,7 @@ func (a *app) handoffCmd() *cobra.Command {
 		}
 		h.InstallSH = fmt.Sprintf(`curl -fsSL '%[1]s/install.sh' | NVI_RELEASE_URL='%[1]s' sh && export PATH="$HOME/.local/bin:$PATH"`, base)
 		h.InstallPS = fmt.Sprintf(`$env:NVI_RELEASE_URL='%[1]s'; irm '%[1]s/install.ps1' | iex; $env:Path="$HOME\.local\bin;$env:Path"`, base)
-		h.Login = "nvi login --team " + h.Team
+		h.Login = "novi-team login --team " + h.Team
 		if h.Gateway != v1.Default {
 			h.Login += " --gateway " + h.Gateway
 		}

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
-	"github.com/jax-novita/nvi/internal/local"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	"github.com/jax-novita/novi-team/internal/local"
 )
 
-var ErrLogin = errors.New("not logged in; run nvi login")
+var ErrLogin = errors.New("not logged in; run novi-team login")
 
 type Credentials struct {
 	b.Token
@@ -39,7 +39,7 @@ func (s Store) Read() (Credentials, error) {
 		return c, ErrLogin
 	}
 	if err != nil || json.Unmarshal(data, &c) != nil || c.Access == "" || c.Gateway == "" {
-		return c, errors.New("unreadable credentials; run nvi login")
+		return c, errors.New("unreadable credentials; run novi-team login")
 	}
 	if s.Gateway != "" && s.Gateway != c.Gateway {
 		return c, errors.New("gateway mismatch; log in to this gateway first")
@@ -53,7 +53,7 @@ func (s Store) save(c Credentials) error {
 		return err
 	}
 	if err := local.Write(s.path(), raw); err != nil {
-		return fmt.Errorf("could not save credentials; run nvi login: %w", err)
+		return fmt.Errorf("could not save credentials; run novi-team login: %w", err)
 	}
 	return nil
 }
@@ -119,7 +119,7 @@ func (s Store) Login(ctx context.Context, strategy Strategy, team string) (Crede
 	if err == nil {
 		err = Validate(who, c.Identity)
 		if c.Method == BrowserMethod && team != "" && who.Team != team {
-			return Credentials{}, fmt.Errorf("%w: 你在浏览器授权页选错了团队，请重新运行 nvi login --team %s 并在下拉框选择正确的企业团队", b.ErrIdentity, team)
+			return Credentials{}, fmt.Errorf("%w: 你在浏览器授权页选错了团队，请重新运行 novi-team login --team %s 并在下拉框选择正确的企业团队", b.ErrIdentity, team)
 		}
 	} else if c.Method == BrowserMethod && b.Status(err) == 401 {
 		return Credentials{}, ErrBrowserLogin

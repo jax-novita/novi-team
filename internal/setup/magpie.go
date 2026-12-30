@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jax-novita/nvi/internal/local"
+	"github.com/jax-novita/novi-team/internal/local"
 )
 
 const magpieMarker = `{"provider":"nvi"}`
@@ -82,7 +82,7 @@ func (c Config) applyMagpie(ctx context.Context, uninstall bool) error {
 		}
 	}
 	if _, err = run(c.Token, "key", "nvi", "-"); err != nil {
-		return errors.New("Magpie key update failed; retry nvi setup magpie")
+		return errors.New("Magpie key update failed; retry novi-team setup magpie")
 	}
 	return nil
 }

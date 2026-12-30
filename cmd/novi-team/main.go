@@ -5,7 +5,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/jax-novita/nvi/internal/cli"
+	"github.com/jax-novita/novi-team/internal/cli"
 )
 
 var version = "0.2.1-dev"
