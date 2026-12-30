@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/jax-novita/nvi/internal/auth"
+	"github.com/jax-novita/novi-team/internal/auth"
 )
 
 func input(value, env string) (string, error) {

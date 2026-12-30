@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 func TestContract(t *testing.T) {

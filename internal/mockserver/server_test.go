@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
-	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	v1 "github.com/jax-novita/novi-team/internal/backend/novita_v1"
 )
 
 func TestScenarios(t *testing.T) {

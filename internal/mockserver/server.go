@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
+	b "github.com/jax-novita/novi-team/internal/backend"
 )
 
 const Key = "sk_" + "CANARYMEMBER1234567890"

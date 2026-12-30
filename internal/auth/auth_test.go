@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
-	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	v1 "github.com/jax-novita/novi-team/internal/backend/novita_v1"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 func fixture(t *testing.T) (Store, *m.Server) {

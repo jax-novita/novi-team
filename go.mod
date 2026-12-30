@@ -1,4 +1,4 @@
-module github.com/jax-novita/nvi
+module github.com/jax-novita/novi-team
 
 go 1.23.0
 

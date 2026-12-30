@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 // Serve only this test's executable, its checksum and the checked-in scripts.
@@ -27,7 +27,7 @@ func localRelease(t *testing.T, bin string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asset := "nvi-" + runtime.GOOS + "-" + runtime.GOARCH
+	asset := "novi-team-" + runtime.GOOS + "-" + runtime.GOARCH
 	if runtime.GOOS == "windows" {
 		asset += ".exe"
 	}
@@ -76,7 +76,7 @@ func TestBinaryOnboarding(t *testing.T) {
 	if err := json.Unmarshal(run(bin, "handoff", "--release-url", release, "--json"), &h); err != nil {
 		t.Fatal(err)
 	}
-	if h.Login != "nvi login --team "+m.Team+" --gateway "+s.URL || h.Setup != "nvi setup" {
+	if h.Login != "novi-team login --team "+m.Team+" --gateway "+s.URL || h.Setup != "novi-team setup" {
 		t.Fatal("unexpected handoff commands")
 	}
 	// A different profile authorizes in the browser without a pasted secret.
@@ -91,9 +91,19 @@ func TestBinaryOnboarding(t *testing.T) {
 	t.Setenv("NVI_SESSION_TOKEN", "")
 	t.Setenv("NVI_CLIENT_SECRET", "")
 	t.Setenv("NVI_RELEASE_URL", "")
-	installed := filepath.Join(dest, "nvi")
+	suffix := ""
 	if runtime.GOOS == "windows" {
-		installed += ".exe"
+		suffix = ".exe"
+	}
+	installed := filepath.Join(dest, "novi-team"+suffix)
+	legacy := filepath.Join(dest, "nvi"+suffix)
+	if err := os.MkdirAll(dest, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte("old installation"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
 		if shell := os.Getenv("NVI_TEST_GIT_BASH"); shell != "" {
 			run(shell, "-ec", h.InstallSH)
 		}
@@ -109,6 +119,9 @@ func TestBinaryOnboarding(t *testing.T) {
 		}
 	} else {
 		run("sh", "-ec", h.InstallSH)
+	}
+	if data, err := os.ReadFile(legacy); err != nil || string(data) != "old installation" {
+		t.Fatal("installer changed the existing nvi executable")
 	}
 	binaryBrowserLogin(t, installed, h.Login, s.URL)
 	run(installed, "whoami", "--json")

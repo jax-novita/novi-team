@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	b "github.com/jax-novita/nvi/internal/backend"
+	b "github.com/jax-novita/novi-team/internal/backend"
 )
 
 type usageRow struct {
@@ -43,7 +43,7 @@ func (a *app) usageCmd() *cobra.Command {
 		start := now.Truncate(24*time.Hour).AddDate(0, 0, 1-days)
 		bills, err := a.api.Bills(cmd.Context(), a.cred.Access, start, now)
 		if b.Status(err) == 403 && !isAdmin(a.cred.Identity.Role) {
-			return exit{1, "403: 当前团队权限不允许普通成员查询明细账单，请使用 nvi quota 查看个人已用金额与剩余预算，或由团队管理员运行 nvi usage 查看。"}
+			return exit{1, "403: 当前团队权限不允许普通成员查询明细账单，请使用 novi-team quota 查看个人已用金额与剩余预算，或由团队管理员运行 novi-team usage 查看。"}
 		}
 		if err != nil {
 			return err

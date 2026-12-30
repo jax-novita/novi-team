@@ -23,7 +23,7 @@ func Lock(ctx context.Context, dir, name string) (func(), error) {
 	file := flock.New(filepath.Join(dir, name+".lock"))
 	ok, err := file.TryLockContext(ctx, 50*time.Millisecond)
 	if err != nil || !ok {
-		return nil, errors.New("nvi state is busy or not writable")
+		return nil, errors.New("novi-team state is busy or not writable")
 	}
 	return func() { _ = file.Unlock() }, nil
 }
@@ -54,7 +54,7 @@ func Write(path string, data []byte) error {
 	return replace(f.Name(), path)
 }
 
-// Read accepts only the private regular files used for nvi state. Never
+// Read accepts only the private regular files used for novi-team state. Never
 // follow a replacement symlink to another profile or import a shared key.
 func Read(path string) ([]byte, error) {
 	info, err := os.Lstat(path)

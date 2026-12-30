@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 // The installed binary starts this test executable instead of touching a real
@@ -88,7 +88,7 @@ func TestUsageDenied(t *testing.T) {
 		invoke(t, 0, "login", "--api-key", key)
 		s.Fail(path, s.Count(path)+1, m.Fault{Status: 403, Body: m.Secret})
 		got := invoke(t, 1, "usage")
-		if (strings.Contains(got, "nvi quota") && strings.Contains(got, "nvi usage")) != (key == m.Key) {
+		if (strings.Contains(got, "novi-team quota") && strings.Contains(got, "novi-team usage")) != (key == m.Key) {
 			t.Fatal("wrong billing permissions guidance")
 		}
 	}

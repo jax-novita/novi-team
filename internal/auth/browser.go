@@ -13,13 +13,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
+	b "github.com/jax-novita/novi-team/internal/backend"
 )
 
 const BrowserMethod = "browser_oauth"
 const browserClientID = "481bde767e2c4a1f933ab36c"
 
-var ErrBrowserLogin = errors.New("登录凭证已过期，请重新运行 nvi login 在浏览器点一下 Authorize 续期")
+var ErrBrowserLogin = errors.New("登录凭证已过期，请重新运行 novi-team login 在浏览器点一下 Authorize 续期")
 
 // BrowserOAuthStrategy delegates code exchange to the Console. Only the
 // browser visits the Console redirect; the CLI never needs a client secret.
@@ -60,14 +60,14 @@ func (o BrowserOAuthStrategy) obtain(ctx context.Context, s Store, _ string) (Cr
 	}
 	select {
 	case <-ctx.Done():
-		return Credentials{}, errors.New("authorization cancelled or timed out; retry nvi login")
+		return Credentials{}, errors.New("authorization cancelled or timed out; retry novi-team login")
 	case token := <-result:
 		// Let the browser finish reading the static page before closing sockets.
 		drain, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
 		_ = server.Shutdown(drain)
 		if token == "" {
-			return Credentials{}, errors.New("authorization denied or incomplete; retry nvi login")
+			return Credentials{}, errors.New("authorization denied or incomplete; retry novi-team login")
 		}
 		return Credentials{Token: b.Token{Access: token}, Method: BrowserMethod}, nil
 	}

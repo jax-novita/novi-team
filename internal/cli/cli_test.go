@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jax-novita/nvi/internal/auth"
-	b "github.com/jax-novita/nvi/internal/backend"
-	"github.com/jax-novita/nvi/internal/local"
-	m "github.com/jax-novita/nvi/internal/mockserver"
+	"github.com/jax-novita/novi-team/internal/auth"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	"github.com/jax-novita/novi-team/internal/local"
+	m "github.com/jax-novita/novi-team/internal/mockserver"
 )
 
 func env(t *testing.T) *m.Server {
@@ -44,6 +44,19 @@ func invoke(t *testing.T, want int, args ...string) string {
 		t.Fatalf("%s: code %d want %d: %s %s", args[0], got, want, stdout.String(), stderr.String())
 	}
 	return stdout.String() + stderr.String()
+}
+
+func TestPublicCommandName(t *testing.T) {
+	env(t)
+	if got := invoke(t, 0, "--version"); got != "novi-team version test\n" {
+		t.Fatal(got)
+	}
+	if got := invoke(t, 0, "--help"); !strings.Contains(got, "novi-team [command]") {
+		t.Fatal(got)
+	}
+	if got := invoke(t, 3, "--bad-flag"); !strings.Contains(got, "novi-team: invalid option; see novi-team --help") {
+		t.Fatal(got)
+	}
 }
 
 func TestEmployee(t *testing.T) {

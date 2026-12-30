@@ -12,9 +12,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/jax-novita/nvi/internal/auth"
-	b "github.com/jax-novita/nvi/internal/backend"
-	v1 "github.com/jax-novita/nvi/internal/backend/novita_v1"
+	"github.com/jax-novita/novi-team/internal/auth"
+	b "github.com/jax-novita/novi-team/internal/backend"
+	v1 "github.com/jax-novita/novi-team/internal/backend/novita_v1"
 )
 
 func money(n int64) string {
@@ -56,7 +56,7 @@ func member(rows []b.Budget, target string) (b.Budget, error) {
 		return b.Budget{}, errors.New("member not found")
 	}
 	if len(matches) > 1 {
-		return b.Budget{}, errors.New("ambiguous email; use the member ID from nvi member ls")
+		return b.Budget{}, errors.New("ambiguous email; use the member ID from novi-team member ls")
 	}
 	return matches[0], nil
 }
@@ -314,7 +314,7 @@ func (a *app) setCmd() *cobra.Command {
 		rows, err = a.api.Budgets(ctx, a.cred.Access)
 		got, lookup := member(rows, m.Member)
 		if err != nil || lookup != nil || got.Limit != change.Limit || got.Type != change.Type || (change.Type == "Recurring" && got.Cycle != change.Cycle) {
-			return exit{1, "budget update unverified; check nvi member ls before retrying"}
+			return exit{1, "budget update unverified; check novi-team member ls before retrying"}
 		}
 		if a.json {
 			return a.show(got)

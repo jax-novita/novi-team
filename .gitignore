@@ -1,6 +1,8 @@
 /dist/
 /nvi
 /nvi.exe
+/novi-team
+/novi-team.exe
 *.test
 *.out
 /.nvi/

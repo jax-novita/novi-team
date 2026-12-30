@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
+	b "github.com/jax-novita/novi-team/internal/backend"
 )
 
 // Protobuf int64 fields can arrive as JSON numbers or decimal strings.

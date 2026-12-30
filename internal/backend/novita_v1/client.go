@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	b "github.com/jax-novita/nvi/internal/backend"
+	b "github.com/jax-novita/novi-team/internal/backend"
 )
 
 const Default = "https://api.novita.ai"
@@ -171,7 +171,7 @@ func (c *Client) CreateKey(ctx context.Context, session, team string) (string, b
 		Key string `json:"apiKey"`
 		ID  string
 	}
-	_, err = c.request(ctx, "POST", c.console+"/v2/user/key", session, map[string]string{"name": "nvi", "expireTime": ""}, &created)
+	_, err = c.request(ctx, "POST", c.console+"/v2/user/key", session, map[string]string{"name": "novi-team", "expireTime": ""}, &created)
 	if err != nil || created.Key == "" {
 		return "", current, errors.New("key provisioning failed or uncertain; check Key Management before retrying")
 	}
@@ -239,7 +239,7 @@ func (c *Client) Probe(ctx context.Context, access, model string) b.Result {
 		r.Hint = "check model and max_tokens=1 support"
 	case 401:
 		r.Category = "auth"
-		r.Hint = "run nvi login"
+		r.Hint = "run novi-team login"
 	case 402, 403:
 		r.Category = "forbidden"
 		r.Hint = "check membership, role and model policy"
