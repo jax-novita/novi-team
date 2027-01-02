@@ -114,7 +114,7 @@ func (a *app) root(version string) *cobra.Command {
 		simple("models", "List models and prices", a.models),
 		a.doctorCmd(), a.setupCmd(), a.handoffCmd(), a.runCmd(),
 		simple("quota", "Show personal budget and team balance", a.quota),
-		a.usageCmd(), a.memberCmd(),
+		a.usageCmd(), a.memberCmd(), a.keyCmd(),
 	)
 	return root
 }

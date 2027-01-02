@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -129,6 +130,27 @@ func (c *Client) Invite(ctx context.Context, access, email string) (string, erro
 		}
 	}
 	return "", errors.New("invitation submitted but no matching invite URL returned; verify member ls before retrying")
+}
+
+// A long-lived gateway key: the "nvi_live_" prefix plus at least a few
+// random characters. Anything else in api_key_once is not a key we issued.
+var liveKey = regexp.MustCompile(`^nvi_live_[A-Za-z0-9_-]{8,}$`)
+
+// IssueKey creates a long-lived nvi_live_ API key for the caller through the
+// Aegis self-service route POST /api/v1/keys. The gateway returns the plaintext
+// exactly once as api_key_once; it is never logged or echoed in an error.
+func (c *Client) IssueKey(ctx context.Context, access, name string) (string, string, error) {
+	var reply struct {
+		Key string `json:"api_key_once"`
+		ID  string `json:"id"`
+	}
+	if _, err := c.request(ctx, "POST", c.api+"/api/v1/keys", access, map[string]string{"name": name}, &reply); err != nil {
+		return "", "", err
+	}
+	if !liveKey.MatchString(reply.Key) || !safeID.MatchString(reply.ID) {
+		return "", "", errors.New("key issue failed or uncertain; list the gateway keys before retrying")
+	}
+	return reply.Key, reply.ID, nil
 }
 
 func (c *Client) Remove(ctx context.Context, access, member string) error {

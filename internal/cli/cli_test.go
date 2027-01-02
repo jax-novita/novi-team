@@ -35,7 +35,7 @@ func invoke(t *testing.T, want int, args ...string) string {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	got := Execute(context.Background(), args, &stdout, &stderr, "test")
-	for _, canary := range []string{m.Key, m.Admin, m.Secret, m.Access, m.Refresh, m.Code, m.Session, "CANARYENV"} {
+	for _, canary := range []string{m.Key, m.Admin, m.Secret, m.Access, m.Refresh, m.Code, m.Session, m.Issued, "CANARYENV"} {
 		if strings.Contains(stdout.String()+stderr.String(), canary) {
 			t.Fatal("secret reached a terminal")
 		}

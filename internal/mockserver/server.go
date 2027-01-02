@@ -29,6 +29,11 @@ const Code = "CANARYCODE1234567890"
 const Team = "team-test"
 const Member = "member-test"
 
+// Issued is the plaintext of a key created by POST /api/v1/keys. Like the real
+// gateway's api_key_once, it is returned once and must never reach a terminal
+// unless the caller explicitly asks for it.
+const Issued = "nvi_live_" + "CANARYISSUED0123456789abcdef0123456789abcdef01"
+
 type Fault struct {
 	Status     int
 	Body       string
@@ -52,6 +57,7 @@ type Server struct {
 	sandboxState                                       string
 	serial                                             int
 	budget                                             b.Budget
+	keyNames                                           []string
 	revoked, deny, console                             bool
 }
 
@@ -79,6 +85,13 @@ func (s *Server) Deny(v bool) { s.mu.Lock(); defer s.mu.Unlock(); s.deny = v }
 func (s *Server) Console(v bool) { s.mu.Lock(); defer s.mu.Unlock(); s.console = v }
 
 func (s *Server) Count(path string) int { s.mu.Lock(); defer s.mu.Unlock(); return s.counts[path] }
+
+// KeyNames returns the name of every key requested through POST /api/v1/keys.
+func (s *Server) KeyNames() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.keyNames...)
+}
 
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
@@ -180,6 +193,21 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, map[string]string{"apiKey": Key, "id": "key-1"})
+	case "/api/v1/keys":
+		// Aegis self-service keys: the plaintext is returned once as
+		// api_key_once with the same response shape as pkg/core/core.go.
+		if r.Method != "POST" {
+			w.WriteHeader(405)
+			return
+		}
+		var req struct{ Name string }
+		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Name == "" {
+			w.WriteHeader(400)
+			return
+		}
+		s.keyNames = append(s.keyNames, req.Name)
+		key := Issued + strconv.Itoa(n)
+		reply(w, map[string]any{"ok": true, "id": "key-issued-" + strconv.Itoa(n), "api_key_once": key, "api_key_prefix": key[:12] + "..."})
 	case "/openai/v1/models":
 		reply(w, map[string]any{"data": []b.Model{{ID: "alpha", Context: 4096, Input: 100, Output: 200}, {ID: "beta"}, {ID: "gamma"}, {ID: "delta"}}})
 	case "/openai/v1/chat/completions":

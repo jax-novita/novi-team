@@ -102,4 +102,7 @@ type GatewayBackend interface {
 	SessionBudgets(ctx context.Context, session string) ([]Budget, error)
 	Invite(ctx context.Context, access, email string) (string, error)
 	Remove(ctx context.Context, access, member string) error
+	// IssueKey creates a long-lived nvi_live_ API key for the caller and returns
+	// its plaintext (shown once by the gateway) and its key ID.
+	IssueKey(ctx context.Context, access, name string) (apiKey, keyID string, err error)
 }
