@@ -58,11 +58,11 @@ Setup checks PATH, common local/npm/Homebrew directories, app bundles and existi
 
 | CLIENT | What changes |
 |---|---|
-| `codex` | Responses provider in `~/.codex/config.toml`; leaves auth.json alone |
+| `codex` | Responses provider in `~/.codex/config.toml`; leaves auth.json alone. Codex speaks only `/v1/responses`, so setup selects a catalog model whose provider serves that endpoint when one is declared |
 | `claude` | Anthropic URL, token, selected and fallback models in `~/.claude/settings.json`; merges `hasCompletedOnboarding: true` into `~/.claude.json` |
-| `opencode` | OpenAI-compatible `provider.nvi` and model in `~/.config/opencode/opencode.json` |
+| `opencode` | OpenAI-compatible `provider.nvi` and model in `~/.config/opencode/opencode.json`, with `limit.output` 16384 so requests stay under the gateway route's output cap |
 | `pi` | `~/.pi/agent/models.json` and defaults in `settings.json`; existing defaults stay unless you explicitly pass `--model` |
-| `dsh` | Responses provider under `llm-pi-ai.providers.nvi` in `~/.dsh/settings.yaml` |
+| `dsh` | OpenAI-completions provider under `llm-pi-ai.providers.nvi` in `~/.dsh/settings.yaml`, with `apiKeyEnv: NVI_API_KEY` and `maxTokens` 16384. dsh stores only the name of the credential variable, so export `NVI_API_KEY=<your novi-team API key>` in the shell that runs dsh |
 | `magpie` | Adds or updates provider `nvi` via Magpie CLI. NVI_MAGPIE_BIN can point to its executable. This ID is reserved for novi-team and is removed on uninstall. |
 
 Credentials, original backups and managed files are private plaintext (0600 or a Windows user-only ACL). Never share them. Magpie manages its own storage. Undo one client with `novi-team setup CLIENT --uninstall`, or all managed clients with `novi-team setup --uninstall` before `novi-team logout`. Unchanged files are restored byte for byte; later edits are preserved. Logout does not revoke server keys. Rerun setup after credential rotation. `novi-team run -- COMMAND` injects credentials into a child process instead. If detailed `novi-team usage` returns 403, use `novi-team quota` for your remaining allowance or ask an administrator to check billing in Console. The CLI's `usage` command is personal even for administrators.

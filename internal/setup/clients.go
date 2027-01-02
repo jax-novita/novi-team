@@ -2,6 +2,7 @@ package setup
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,17 @@ type fileSpec struct {
 }
 
 func Clients() []string { return []string{"codex", "claude", "opencode", "pi", "dsh", "magpie"} }
+
+// maxOutputTokens is the gateway route's maxOutput the compiled catalog carries
+// (aegis pkg/core/core.go feature.maxOutput 16384). A client that asks for more
+// gets the old host's 400 `max_tokens: N exceeds maximum 16384` instead of a
+// clamp, so the generated client settings cap their own output requests here.
+const maxOutputTokens = 16384
+
+// DshAPIKeyEnv is the environment variable novi-team tells dsh to read its key
+// from: the dsh pi-ai provider profile stores only a credential reference
+// (apiKeyEnv), never the key. `novi-team setup dsh` prints the export line.
+const DshAPIKeyEnv = "NVI_API_KEY"
 
 func (c Config) files() []fileSpec {
 	openai := c.Gateway + "/openai/v1"
@@ -44,16 +56,27 @@ func (c Config) files() []fileSpec {
 		// with the old host's 400 `max_tokens: N exceeds maximum 16384`
 		// instead of clamping it (faas-llm-api filterProviderGroupsByMaxOutputToken),
 		// so the client has to stay under the route limit.
-		env["env.CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "16384"
+		env["env.CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = fmt.Sprint(maxOutputTokens)
 		return []fileSpec{
 			{id: "claude", relative: ".claude/settings.json", values: env},
 			{id: "claude-onboarding", relative: ".claude.json", values: map[string]any{"hasCompletedOnboarding": true}},
 		}
 	case "opencode":
+		// T73 (item #216): OpenCode asks for max_completion_tokens 32000 unless
+		// the model declares an output limit, and the gateway route's maxOutput
+		// is 16384 — the old host answers 400 `max_tokens: 32000 exceeds
+		// maximum 16384` instead of clamping (legacyfusion model.go:403
+		// filterProviderGroupsByMaxOutputToken), so the client has to stay under
+		// the route limit. `limit.output` is OpenCode's per-model output cap
+		// (it becomes the request's max_completion_tokens), the same lever as
+		// CLAUDE_CODE_MAX_OUTPUT_TOKENS for Claude Code.
 		return []fileSpec{{id: "opencode", relative: ".config/opencode/opencode.json", provider: "provider.nvi", values: map[string]any{
 			"model": "nvi/" + c.Model, "provider.nvi.name": name, "provider.nvi.npm": "@ai-sdk/openai-compatible",
 			"provider.nvi.options.baseURL": openai, "provider.nvi.options.apiKey": c.Token,
-			"provider.nvi.models": map[string]any{c.Model: map[string]any{"name": c.Model}},
+			// The JSON edit round-trips through encoding/json, where numbers come
+			// back as float64; keep the value in that form so the post-edit
+			// verification compares equal (it marshals as 16384).
+			"provider.nvi.models": map[string]any{c.Model: map[string]any{"name": c.Model, "limit": map[string]any{"output": float64(maxOutputTokens)}}},
 		}}}
 	case "pi":
 		return []fileSpec{
@@ -64,10 +87,26 @@ func (c Config) files() []fileSpec {
 			{id: "pi-settings", relative: ".pi/agent/settings.json", values: map[string]any{"defaultProvider": "nvi", "defaultModel": c.Model}},
 		}
 	case "dsh":
+		// T73 (item #216): three things the 0.3.0-rc.1 headless run proved wrong.
+		//  1. The pi-ai provider profile has no `apiKey` field — it takes
+		//     `apiKeyEnv`, the NAME of an environment variable it resolves per
+		//     request (dsh-llm-pi-ai src/config.ts `apiKeyEnv?: string`, README
+		//     "Credential reference resolved per request"). Writing the key
+		//     itself under `apiKey` left the route keyless: "No API key for
+		//     provider nvi". No secret goes into the settings file.
+		//  2. `api: openai-responses` posts /v1/responses, which the gateway
+		//     forwards to the engine and the anthropic-protocol adapter refuses
+		//     (400 "unsupported request endpoint: /v1/responses"). pi-ai's
+		//     openai-completions protocol posts /chat/completions, which the
+		//     anthropic route serves — the same protocol Pi uses.
+		//  3. dsh sends max_tokens 128000 (defaultMaxTokens) unless the model
+		//     entry sets `maxTokens`, and the route's maxOutput is 16384.
+		//     `maxTokens` on a configured model entry is the per-request cap
+		//     (catalog.ts configuredMaxTokens → defaultMaxTokens).
 		return []fileSpec{{id: "dsh", relative: ".dsh/settings.yaml", provider: "llm-pi-ai.providers.nvi", values: map[string]any{
-			"llm-pi-ai.providers.nvi.displayName": name, "llm-pi-ai.providers.nvi.api": "openai-responses",
-			"llm-pi-ai.providers.nvi.baseURL": openai, "llm-pi-ai.providers.nvi.apiKey": c.Token,
-			"llm-pi-ai.providers.nvi.models": []any{map[string]any{"id": c.Model, "name": c.Model}},
+			"llm-pi-ai.providers.nvi.displayName": name, "llm-pi-ai.providers.nvi.api": "openai-completions",
+			"llm-pi-ai.providers.nvi.baseURL": openai, "llm-pi-ai.providers.nvi.apiKeyEnv": DshAPIKeyEnv,
+			"llm-pi-ai.providers.nvi.models": []any{map[string]any{"id": c.Model, "name": c.Model, "maxTokens": maxOutputTokens}},
 		}}}
 	}
 	return nil

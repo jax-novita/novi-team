@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	m "github.com/jax-novita/novi-team/internal/mockserver"
+	"github.com/jax-novita/novi-team/internal/setup"
 )
 
 // The installed binary starts this test executable instead of touching a real
@@ -137,7 +138,17 @@ func TestAdditionalClients(t *testing.T) {
 		invoke(t, 0, "setup", client)
 		invoke(t, 0, "setup", client)
 		data, err := os.ReadFile(path)
-		if err != nil || !strings.Contains(string(data), m.Key) {
+		if err != nil {
+			t.Fatal("not configured", client)
+		}
+		// T73 (item #216): dsh's pi-ai provider profile takes only a credential
+		// reference (apiKeyEnv), never the key itself, so its file carries the
+		// reference and must not contain the credential.
+		if client == "dsh" {
+			if !strings.Contains(string(data), "apiKeyEnv: "+setup.DshAPIKeyEnv) || strings.Contains(string(data), m.Key) {
+				t.Fatal("not configured", client)
+			}
+		} else if !strings.Contains(string(data), m.Key) {
 			t.Fatal("not configured", client)
 		}
 		if client == "dsh" {

@@ -77,6 +77,11 @@ func (a *app) setupCmd() *cobra.Command {
 				a.print("%s: novi-team settings removed\n", client)
 			} else if client == "magpie" {
 				a.print("magpie: configured provider nvi.\n")
+			} else if client == "dsh" {
+				// T73 (item #216): dsh's pi-ai provider profile takes only a
+				// credential reference (apiKeyEnv), so the key stays out of
+				// ~/.dsh/settings.yaml and has to come from the environment.
+				a.print("dsh: configured %s. dsh reads its key from the environment: set %s to your novi-team API key in the shell that runs dsh.\n", config.Model, setup.DshAPIKeyEnv)
 			} else {
 				a.print("%s: configured %s; restart the client. Re-run setup after credential changes.\n", client, config.Model)
 			}
@@ -91,10 +96,20 @@ func (a *app) setupModel(ctx context.Context, model string, targets []string, au
 	if err != nil {
 		return "", err
 	}
-	if automatic {
+	// T73 (item #216): the protocol filter used to run only for a fully
+	// automatic setup, so `novi-team setup codex` (an explicit target, no
+	// --model) took choose(items,false)[0] of the whole catalog — the Anthropic
+	// entry — and Codex, which speaks only /v1/responses, got a model whose
+	// provider cannot serve that endpoint. Whenever the model is not pinned by
+	// --model, only a model a target client can speak is a candidate. Catalogs
+	// that omit `endpoints` (legacy hosts) still fall through to every model.
+	if model == "" {
 		items = compatibleModels(items, targets)
 		if len(items) == 0 {
-			return "", errors.New("no shared model for the detected clients; configure each separately with novi-team setup <client> --model <id>")
+			if automatic {
+				return "", errors.New("no shared model for the detected clients; configure each separately with novi-team setup <client> --model <id>")
+			}
+			return "", errors.New("no model in the catalog speaks the protocol this client needs; pass --model <id> to choose one explicitly")
 		}
 	}
 	if model == "" && len(items) > 0 {
@@ -131,13 +146,17 @@ func compatibleModels(items []b.Model, targets []string) []b.Model {
 			unspecified = append(unspecified, item)
 			continue
 		}
-		if (slices.Contains(targets, "codex") || slices.Contains(targets, "dsh")) && !slices.Contains(item.Endpoints, "responses") {
+		if slices.Contains(targets, "codex") && !slices.Contains(item.Endpoints, "responses") {
 			continue
 		}
 		if slices.Contains(targets, "claude") && !slices.Contains(item.Endpoints, "anthropic") {
 			continue
 		}
-		if (slices.Contains(targets, "pi") || slices.Contains(targets, "opencode")) && !slices.Contains(item.Endpoints, "chat/completions") {
+		// T73 (item #216): dsh now speaks pi-ai's openai-completions protocol
+		// (/chat/completions, the endpoint every provider protocol serves)
+		// instead of openai-responses, so it shares Pi's and OpenCode's
+		// requirement.
+		if (slices.Contains(targets, "pi") || slices.Contains(targets, "opencode") || slices.Contains(targets, "dsh")) && !slices.Contains(item.Endpoints, "chat/completions") {
 			continue
 		}
 		compatible = append(compatible, item)
