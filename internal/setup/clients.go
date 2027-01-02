@@ -39,6 +39,12 @@ func (c Config) files() []fileSpec {
 		for _, key := range []string{"MODEL", "DEFAULT_SONNET_MODEL", "DEFAULT_OPUS_MODEL", "DEFAULT_HAIKU_MODEL", "SMALL_FAST_MODEL"} {
 			env["env.ANTHROPIC_"+key] = c.Model
 		}
+		// Claude Code asks for max_tokens=32000 by default. The gateway's
+		// compiled routes carry maxOutput 16384 and reject a larger max_tokens
+		// with the old host's 400 `max_tokens: N exceeds maximum 16384`
+		// instead of clamping it (faas-llm-api filterProviderGroupsByMaxOutputToken),
+		// so the client has to stay under the route limit.
+		env["env.CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "16384"
 		return []fileSpec{
 			{id: "claude", relative: ".claude/settings.json", values: env},
 			{id: "claude-onboarding", relative: ".claude.json", values: map[string]any{"hasCompletedOnboarding": true}},
