@@ -49,6 +49,16 @@ type Bill struct {
 	Input, Output, Cost int64
 }
 
+// Key is a long-lived gateway API key as listed by the control plane. It never
+// carries the plaintext: Prefix is the masked form (first 12 characters + "...").
+// Status is "current" for the key the request was authenticated with and
+// "active" for the caller's other keys.
+type Key struct {
+	ID     string `json:"id"`
+	Prefix string `json:"api_key_prefix"`
+	Status string `json:"status"`
+}
+
 type Result struct {
 	Model      string `json:"model"`
 	Status     string `json:"status"`
@@ -105,4 +115,8 @@ type GatewayBackend interface {
 	// IssueKey creates a long-lived nvi_live_ API key for the caller and returns
 	// its plaintext (shown once by the gateway) and its key ID.
 	IssueKey(ctx context.Context, access, name string) (apiKey, keyID string, err error)
+	// ListKeys lists the caller's gateway keys, masked. RevokeKey revokes one
+	// key by its string ID; the gateway drops it from the next snapshot.
+	ListKeys(ctx context.Context, access string) ([]Key, error)
+	RevokeKey(ctx context.Context, access, id string) error
 }

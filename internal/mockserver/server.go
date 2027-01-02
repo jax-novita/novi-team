@@ -34,6 +34,11 @@ const Member = "member-test"
 // unless the caller explicitly asks for it.
 const Issued = "nvi_live_" + "CANARYISSUED0123456789abcdef0123456789abcdef01"
 
+// mockKey is one key created through POST /api/v1/keys, as listed by GET.
+type mockKey struct {
+	ID, Prefix string
+}
+
 type Fault struct {
 	Status     int
 	Body       string
@@ -58,6 +63,7 @@ type Server struct {
 	serial                                             int
 	budget                                             b.Budget
 	keyNames                                           []string
+	issued                                             []mockKey
 	revoked, deny, console                             bool
 }
 
@@ -184,6 +190,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		id.Email = "admin@example.invalid"
 		id.KeyID = "key-2"
 	}
+	if strings.HasPrefix(path, "/api/v1/keys/") {
+		s.keyByID(w, r, path)
+		return
+	}
 	switch path {
 	case "/v1/user/team/info", "/openapi/v1/auth/userinfo":
 		reply(w, id)
@@ -196,7 +206,23 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	case "/api/v1/keys":
 		// Aegis self-service keys: the plaintext is returned once as
 		// api_key_once with the same response shape as pkg/core/core.go.
-		if r.Method != "POST" {
+		switch r.Method {
+		case http.MethodGet:
+			keys := make([]map[string]any, 0, len(s.issued))
+			for _, k := range s.issued {
+				keys = append(keys, map[string]any{"id": k.ID, "api_key_prefix": k.Prefix})
+			}
+			// The mock treats the most recently issued key as the caller's
+			// current key, so `key ls` can show the current/active statuses.
+			current := ""
+			if len(s.issued) > 0 {
+				current = s.issued[len(s.issued)-1].ID
+			}
+			reply(w, map[string]any{"ok": true, "keys": keys, "current_key_id": current})
+			return
+		case http.MethodPost:
+		default:
+			w.Header().Set("Allow", "GET, POST")
 			w.WriteHeader(405)
 			return
 		}
@@ -207,7 +233,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		s.keyNames = append(s.keyNames, req.Name)
 		key := Issued + strconv.Itoa(n)
-		reply(w, map[string]any{"ok": true, "id": "key-issued-" + strconv.Itoa(n), "api_key_once": key, "api_key_prefix": key[:12] + "..."})
+		created := mockKey{ID: "key-issued-" + strconv.Itoa(n), Prefix: key[:12] + "..."}
+		s.issued = append(s.issued, created)
+		reply(w, map[string]any{"ok": true, "id": created.ID, "api_key_once": key, "api_key_prefix": created.Prefix})
 	case "/openai/v1/models":
 		reply(w, map[string]any{"data": []b.Model{{ID: "alpha", Context: 4096, Input: 100, Output: 200}, {ID: "beta"}, {ID: "gamma"}, {ID: "delta"}}})
 	case "/openai/v1/chat/completions":
@@ -238,6 +266,25 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.admin(w, r, token)
 	}
+}
+
+// keyByID serves DELETE /api/v1/keys/{id} with the Aegis response shapes.
+func (s *Server) keyByID(w http.ResponseWriter, r *http.Request, path string) {
+	id := strings.TrimPrefix(path, "/api/v1/keys/")
+	if r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "DELETE")
+		w.WriteHeader(405)
+		return
+	}
+	for i, k := range s.issued {
+		if k.ID == id {
+			s.issued = append(s.issued[:i], s.issued[i+1:]...)
+			reply(w, map[string]any{"ok": true, "id": id, "revoked": true})
+			return
+		}
+	}
+	w.WriteHeader(404)
+	reply(w, map[string]any{"ok": false, "code": "KEY_NOT_FOUND", "id": id})
 }
 
 func (s *Server) admin(w http.ResponseWriter, r *http.Request, token string) {
