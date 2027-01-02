@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	b "github.com/jax-novita/novi-team/internal/backend"
 )
 
 // maskKey mirrors the gateway's api_key_prefix: the first 12 characters.
@@ -80,5 +83,51 @@ func (a *app) keyCmd() *cobra.Command {
 	issue.Flags().StringVar(&name, "name", "", "label for the key (default novi-team)")
 	issue.Flags().BoolVar(&show, "show-secret", false, "print the plaintext key once (never stored)")
 	parent.AddCommand(issue)
+	parent.AddCommand(&cobra.Command{Use: "ls", Short: "List your gateway API keys (masked prefixes only)", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		return a.listKeys(cmd.Context())
+	}})
+	parent.AddCommand(&cobra.Command{Use: "revoke <id>", Short: "Revoke one gateway API key by its ID", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		return a.revokeKey(cmd.Context(), args[0])
+	}})
 	return parent
+}
+
+func (a *app) listKeys(ctx context.Context) error {
+	rows, err := a.api.ListKeys(ctx, a.cred.Access)
+	if err != nil {
+		return err
+	}
+	if a.json {
+		return a.show(rows)
+	}
+	if len(rows) == 0 {
+		a.print("no active keys\n")
+		return nil
+	}
+	a.print("ID\tPREFIX\tSTATUS\n")
+	for _, r := range rows {
+		a.print("%s\t%s\t%s\n", r.ID, r.Prefix, r.Status)
+	}
+	return nil
+}
+
+func (a *app) revokeKey(ctx context.Context, id string) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return errors.New("expected a key ID from novi-team key ls")
+	}
+	if err := a.api.RevokeKey(ctx, a.cred.Access, id); err != nil {
+		switch b.Status(err) {
+		case 404:
+			return exit{1, "key not found: run novi-team key ls"}
+		case 403:
+			return exit{1, "not your key: run novi-team key ls"}
+		}
+		return err
+	}
+	if a.json {
+		return a.show(map[string]any{"id": id, "revoked": true})
+	}
+	a.print("revoked %s\n", id)
+	return nil
 }

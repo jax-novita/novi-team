@@ -153,6 +153,78 @@ func (c *Client) IssueKey(ctx context.Context, access, name string) (string, str
 	return reply.Key, reply.ID, nil
 }
 
+// maskPrefix mirrors the gateway's api_key_prefix: the first 12 characters.
+func maskPrefix(key string) string {
+	if len(key) > 12 {
+		return key[:12] + "..."
+	}
+	return ""
+}
+
+func printable(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// ListKeys lists the caller's gateway keys through GET /api/v1/keys. The
+// gateway returns masked prefixes only; anything that looks like a full key is
+// masked again here so a plaintext key can never reach a terminal.
+func (c *Client) ListKeys(ctx context.Context, access string) ([]b.Key, error) {
+	var reply struct {
+		Keys []struct {
+			ID     string `json:"id"`
+			Prefix string `json:"api_key_prefix"`
+		}
+		Current string `json:"current_key_id"`
+	}
+	if err := c.get(ctx, "/api/v1/keys", access, &reply); err != nil {
+		return nil, err
+	}
+	rows := make([]b.Key, 0, len(reply.Keys))
+	for _, v := range reply.Keys {
+		if !safeID.MatchString(v.ID) {
+			return nil, errors.New("malformed gateway response")
+		}
+		prefix := v.Prefix
+		if !printable(prefix) {
+			prefix = ""
+		} else if liveKey.MatchString(prefix) {
+			prefix = maskPrefix(prefix)
+		}
+		status := "active"
+		if v.ID == reply.Current {
+			status = "current"
+		}
+		rows = append(rows, b.Key{ID: v.ID, Prefix: prefix, Status: status})
+	}
+	return rows, nil
+}
+
+// RevokeKey revokes one gateway key through DELETE /api/v1/keys/{id}. The
+// gateway answers {"ok":true,"id":…,"revoked":true}; anything else is reported
+// as unconfirmed so the caller re-lists instead of assuming the key is gone.
+func (c *Client) RevokeKey(ctx context.Context, access, id string) error {
+	if !safeID.MatchString(id) || strings.HasPrefix(id, "nvi_live_") {
+		return errors.New("expected key string ID, not an API key")
+	}
+	var reply struct {
+		OK      bool   `json:"ok"`
+		ID      string `json:"id"`
+		Revoked bool   `json:"revoked"`
+	}
+	if _, err := c.request(ctx, "DELETE", c.api+"/api/v1/keys/"+id, access, nil, &reply); err != nil {
+		return err
+	}
+	if !reply.OK || !reply.Revoked || reply.ID != id {
+		return errors.New("revocation not confirmed; run novi-team key ls before retrying")
+	}
+	return nil
+}
+
 func (c *Client) Remove(ctx context.Context, access, member string) error {
 	_, err := c.request(ctx, "POST", c.console+"/v1/user/team/remove-member", access, map[string]string{"member_id": member}, nil)
 	return err

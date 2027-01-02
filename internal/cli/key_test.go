@@ -122,3 +122,113 @@ func TestKeyIssueWithBrowserToken(t *testing.T) {
 		t.Fatalf("key issue did not use the login token: %q", auth)
 	}
 }
+
+// key ls lists the caller's keys with masked prefixes only, and key revoke
+// deletes one by ID through DELETE /api/v1/keys/{id}.
+func TestKeyListAndRevoke(t *testing.T) {
+	s := env(t)
+	invoke(t, 2, "key", "ls")
+	invoke(t, 2, "key", "revoke", "key-issued-1")
+
+	invoke(t, 0, "login", "--api-key", m.Key)
+	if got := invoke(t, 0, "key", "ls"); !strings.Contains(got, "no active keys") {
+		t.Fatalf("unexpected empty list: %q", got)
+	}
+
+	first := invoke(t, 0, "key", "issue")
+	second := invoke(t, 0, "key", "issue")
+	if !strings.Contains(first, "key-issued-") || !strings.Contains(second, "key-issued-") {
+		t.Fatal("issue failed")
+	}
+	requests := s.Requests()
+	var listed string
+	for _, r := range requests {
+		if r.Path == "/api/v1/keys" && r.Method == "GET" {
+			listed = r.Authorization
+		}
+	}
+	if listed != "Bearer "+m.Key {
+		t.Fatalf("key ls did not use the login token: %q", listed)
+	}
+
+	got := invoke(t, 0, "key", "ls")
+	lines := strings.Split(strings.TrimSpace(got), "\n")
+	if len(lines) != 3 || lines[0] != "ID\tPREFIX\tSTATUS" {
+		t.Fatalf("unexpected table: %q", got)
+	}
+	// The most recently issued key is the mock's current key; older ones are active.
+	if !strings.HasPrefix(lines[1], "key-issued-") || !strings.Contains(lines[1], "\tnvi_live_CAN...\tactive") {
+		t.Fatalf("unexpected first row: %q", lines[1])
+	}
+	if !strings.HasPrefix(lines[2], "key-issued-") || !strings.Contains(lines[2], "\tnvi_live_CAN...\tcurrent") {
+		t.Fatalf("unexpected second row: %q", lines[2])
+	}
+	lastID := strings.SplitN(lines[2], "\t", 2)[0]
+	firstID := strings.SplitN(lines[1], "\t", 2)[0]
+
+	got = invoke(t, 0, "key", "ls", "--json")
+	var rows []map[string]any
+	if json.Unmarshal([]byte(got), &rows) != nil || len(rows) != 2 || rows[0]["id"] != firstID || rows[0]["api_key_prefix"] != "nvi_live_CAN..." || rows[0]["status"] != "active" || rows[1]["status"] != "current" {
+		t.Fatalf("unexpected json: %q", got)
+	}
+	if strings.Contains(got, m.Issued) {
+		t.Fatal("json leaked a plaintext key")
+	}
+
+	// Revoke the older key; the request is DELETE /api/v1/keys/{id}.
+	got = invoke(t, 0, "key", "revoke", firstID)
+	if !strings.Contains(got, "revoked "+firstID) {
+		t.Fatalf("unexpected revoke output: %q", got)
+	}
+	requests = s.Requests()
+	last := requests[len(requests)-1]
+	if last.Method != "DELETE" || last.Path != "/api/v1/keys/"+firstID || last.Authorization != "Bearer "+m.Key {
+		t.Fatalf("unexpected revoke request: %+v", last)
+	}
+	got = invoke(t, 0, "key", "ls")
+	if strings.Contains(got, firstID) || !strings.Contains(got, lastID) {
+		t.Fatalf("revoked key still listed: %q", got)
+	}
+
+	// Revoking a key that is gone is reported, not ignored.
+	if got = invoke(t, 1, "key", "revoke", firstID); !strings.Contains(got, "key not found") {
+		t.Fatalf("unexpected missing-key output: %q", got)
+	}
+
+	// Bad IDs are rejected before any key request.
+	before := s.Count("/api/v1/keys")
+	invoke(t, 3, "key", "revoke", "key with spaces")
+	invoke(t, 3, "key", "revoke", "key/../../x")
+	invoke(t, 3, "key", "revoke", m.Issued)
+	invoke(t, 3, "key", "revoke", "key-issued-1", "extra")
+	invoke(t, 3, "key", "ls", "extra")
+	if s.Count("/api/v1/keys") != before {
+		t.Fatal("sent a key request for invalid input")
+	}
+
+	// Gateway errors map to the usual codes; an unconfirmed 200 is not success.
+	s.Fail("/api/v1/keys/"+lastID, 1, m.Fault{Status: 403, Body: `{"ok":false,"code":"FORBIDDEN_NOT_YOUR_KEY"}`})
+	if got = invoke(t, 1, "key", "revoke", lastID); !strings.Contains(got, "not your key") {
+		t.Fatalf("unexpected forbidden output: %q", got)
+	}
+	s.Fail("/api/v1/keys/"+lastID, 2, m.Fault{Status: 200, Body: `{"ok":true,"id":"` + lastID + `"}`})
+	if got = invoke(t, 3, "key", "revoke", lastID); !strings.Contains(got, "not confirmed") {
+		t.Fatalf("unexpected unconfirmed output: %q", got)
+	}
+	if got = invoke(t, 0, "key", "revoke", lastID); !strings.Contains(got, "revoked "+lastID) {
+		t.Fatalf("unexpected revoke output: %q", got)
+	}
+	if got = invoke(t, 0, "key", "ls"); !strings.Contains(got, "no active keys") {
+		t.Fatalf("unexpected list after revoking all keys: %q", got)
+	}
+}
+
+// key revoke rejects a plaintext API key as the ID without echoing it.
+func TestKeyRevokeRejectsPlaintextKey(t *testing.T) {
+	env(t)
+	invoke(t, 0, "login", "--api-key", m.Key)
+	got := invoke(t, 3, "key", "revoke", m.Issued)
+	if !strings.Contains(got, "expected key string ID") {
+		t.Fatalf("unexpected output: %q", got)
+	}
+}
