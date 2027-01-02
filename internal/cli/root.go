@@ -199,7 +199,11 @@ func (a *app) who() error {
 			Scope  string `json:"scope,omitempty"`
 		}{id, a.cred.Method, expires, a.cred.Scope})
 	}
-	a.print("%s  team=%s  member=%s  role=%s  method=%s  expires=%s  scope=%s\n", id.Email, id.Team, id.Member, id.Role, a.cred.Method, expires, a.cred.Scope)
+	keyID := ""
+	if id.KeyID != "" {
+		keyID = "  key_id=" + id.KeyID
+	}
+	a.print("%s  team=%s  member=%s%s  role=%s  method=%s  expires=%s  scope=%s\n", id.Email, id.Team, id.Member, keyID, id.Role, a.cred.Method, expires, a.cred.Scope)
 	return nil
 }
 

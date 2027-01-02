@@ -93,7 +93,11 @@ func (a *app) quota(ctx context.Context) error {
 }
 
 func (a *app) listMembers(ctx context.Context) error {
-	rows, err := a.api.Budgets(ctx, a.cred.Access)
+	list, access := a.api.Budgets, a.cred.Access
+	if a.session != "" {
+		list, access = a.api.SessionBudgets, a.session
+	}
+	rows, err := list(ctx, access)
 	if err != nil {
 		return err
 	}
@@ -111,8 +115,8 @@ func isAdmin(role string) bool {
 	return strings.EqualFold(role, "owner") || strings.EqualFold(role, "admin")
 }
 
-// Console sessions are ephemeral and only used by add/remove. Check that the
-// session belongs to the selected team before sending a mutation.
+// Console sessions are ephemeral and only used by member ls/add/remove. Check
+// that the session belongs to the selected team before listing or mutating.
 func (a *app) prepareMember(cmd *cobra.Command, args []string) error {
 	if cmd.Flags().Lookup("session") == nil {
 		return a.prepare(cmd, args)
@@ -182,7 +186,11 @@ func (a *app) memberCmd() *cobra.Command {
 		}
 		return nil
 	}}
-	parent.AddCommand(simple("ls", "List active and invited members", a.listMembers), a.setCmd())
+	ls := &cobra.Command{Use: "ls", Short: "List active and invited members", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		return a.listMembers(cmd.Context())
+	}}
+	ls.Flags().StringVar(&a.session, "session", "", "Console session; use - for stdin or set NVI_SESSION_TOKEN")
+	parent.AddCommand(ls, a.setCmd())
 	for _, action := range []string{"add", "remove"} {
 		cmd := &cobra.Command{Use: action + " <email-or-id>", Short: action + " a team member", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			return a.changeMember(cmd.Context(), action, args[0])

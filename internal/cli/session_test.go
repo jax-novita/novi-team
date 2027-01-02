@@ -169,3 +169,81 @@ func TestAdditionalClients(t *testing.T) {
 		t.Fatal("explicit setup triggered a billable probe")
 	}
 }
+
+// S8: `member ls --session` uses the Console session on the same route as
+// `member remove --session`, while a plain `member ls` keeps using the signed-in
+// credential.
+func TestMemberListSession(t *testing.T) {
+	s := env(t)
+	got := invoke(t, 0, "member", "ls", "--session", m.AdminSession)
+	if !strings.Contains(got, "member@example.invalid") || !strings.Contains(got, "EMAIL\tMEMBER\tROLE") {
+		t.Fatalf("unexpected roster: %q", got)
+	}
+	if s.Count("/v1/user/team/budget-list") != 1 || s.Count("/openapi/v1/user/team/budget-list") != 0 {
+		t.Fatal("member ls --session did not use the Console route")
+	}
+	for _, r := range s.Requests() {
+		if r.Path == "/v1/user/team/budget-list" && r.Authorization != "Bearer "+m.AdminSession {
+			t.Fatal("wrong authorization")
+		}
+	}
+	// A non-admin session is refused before any roster is read.
+	before := s.Count("/v1/user/team/budget-list")
+	invoke(t, 1, "member", "ls", "--session", m.Session)
+	if s.Count("/v1/user/team/budget-list") != before {
+		t.Fatal("listed members for a non-admin session")
+	}
+	invoke(t, 2, "member", "ls", "--session", "invalid-session")
+	invoke(t, 3, "member", "ls", "extra")
+	// NVI_SESSION_TOKEN selects the same path when no flag is given.
+	t.Setenv("NVI_SESSION_TOKEN", m.AdminSession)
+	invoke(t, 0, "member", "ls")
+	if s.Count("/v1/user/team/budget-list") != before+1 {
+		t.Fatal("session from the environment was ignored")
+	}
+	t.Setenv("NVI_SESSION_TOKEN", "")
+	// Without a session the signed-in credential and route are unchanged.
+	invoke(t, 0, "login", "--api-key", m.Admin)
+	before = s.Count("/openapi/v1/user/team/budget-list")
+	invoke(t, 0, "member", "ls")
+	if s.Count("/openapi/v1/user/team/budget-list") != before+1 {
+		t.Fatal("plain member ls changed route")
+	}
+	raw := invoke(t, 0, "member", "ls", "--session", m.AdminSession, "--json")
+	var rows []map[string]any
+	if json.Unmarshal([]byte(raw), &rows) != nil || len(rows) == 0 || rows[0]["email"] != "member@example.invalid" {
+		t.Fatalf("unexpected json: %q", raw)
+	}
+}
+
+// S8: `whoami` reports the current key ID from the verified identity and omits
+// the field when a gateway does not return one.
+func TestWhoamiKeyID(t *testing.T) {
+	s := env(t)
+	invoke(t, 0, "login", "--api-key", m.Key)
+	got := invoke(t, 0, "whoami")
+	if !strings.Contains(got, "key_id=key-1") {
+		t.Fatalf("missing key_id: %q", got)
+	}
+	got = invoke(t, 0, "whoami", "--json")
+	var view map[string]any
+	if json.Unmarshal([]byte(got), &view) != nil || view["key_id"] != "key-1" {
+		t.Fatalf("missing key_id in json: %q", got)
+	}
+	missing := s.Count("/openapi/v1/auth/userinfo")
+	for n := missing + 1; n <= missing+2; n++ {
+		s.Fail("/openapi/v1/auth/userinfo", n, m.Fault{Status: 200, Body: `{"team_id":"team-test","member_id":"member-test","role":"developer","email":"member@example.invalid"}`})
+	}
+	got = invoke(t, 0, "whoami")
+	if strings.Contains(got, "key_id") || !strings.Contains(got, "member@example.invalid") {
+		t.Fatalf("key_id printed without an identity field: %q", got)
+	}
+	got = invoke(t, 0, "whoami", "--json")
+	view = nil
+	if json.Unmarshal([]byte(got), &view) != nil {
+		t.Fatalf("invalid json: %q", got)
+	}
+	if _, ok := view["key_id"]; ok {
+		t.Fatalf("key_id present in json: %q", got)
+	}
+}
